@@ -38,6 +38,17 @@ const time = (seconds) => {
   return `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 };
 
+function updateWelcomeMessage() {
+  const now = new Date();
+  const hour = now.getHours();
+  const greeting = hour < 11 ? 'buổi sáng' : hour < 13 ? 'buổi trưa' : hour < 18 ? 'buổi chiều' : 'buổi tối';
+  const weekday = new Intl.DateTimeFormat('vi-VN', { weekday: 'long' }).format(now);
+  const day = new Intl.DateTimeFormat('vi-VN', { day: 'numeric' }).format(now);
+  const month = new Intl.DateTimeFormat('vi-VN', { month: 'long' }).format(now);
+  document.querySelector('#today-label').textContent = `${weekday}, ${day} ${month}`.toLocaleUpperCase('vi-VN');
+  document.querySelector('#welcome-greeting').textContent = `Chào ${greeting}, Minh`;
+}
+
 function updateSeekProgress() {
   const seek = document.querySelector('#seek');
   const progress = audio.duration ? (audio.currentTime / audio.duration) * 100 : 0;
@@ -881,6 +892,7 @@ window.addEventListener('keydown', event => {
   else if (event.key === 'ArrowRight' && current >= 0 && audio.duration) audio.currentTime = Math.min(audio.duration, audio.currentTime + 5);
   else if (event.key === 'ArrowLeft' && current >= 0 && audio.duration) audio.currentTime = Math.max(0, audio.currentTime - 5);
 });
+updateWelcomeMessage();
 renderTracks();
 restoreLibrary();
 invoke('app_version').then(version => {
