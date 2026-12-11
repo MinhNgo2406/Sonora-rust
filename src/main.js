@@ -5,6 +5,7 @@ const audio = document.querySelector('#audio');
 const picker = document.querySelector('#file-picker');
 const tracks = [];
 const playlists = [];
+const queue = [];
 let current = -1;
 let repeat = false;
 let shuffle = false;
@@ -174,16 +175,20 @@ function renderTracks() {
     document.querySelector('#empty-import').onclick = () => picker.click();
     return;
   }
-  list.innerHTML = visibleTracks.map(({ track, index: i }) => `<div class="track-row" data-index="${i}" role="button" tabindex="0"><span class="track-number">${i === current ? icon('music', 'icon icon-small') : String(i + 1).padStart(2, '0')}</span><span class="track-thumb">${track.artworkUrl ? `<img src="${track.artworkUrl}" alt="" />` : icon('music')}</span><span class="track-info"><b>${escapeHtml(track.title)}</b><small>${escapeHtml(track.artist)}</small></span><span class="track-album">${escapeHtml(track.album || 'Trên máy Mac')}</span><span class="track-duration">${time(track.duration)}</span><button class="track-remove" data-remove="${i}" title="${playlist ? 'Xóa khỏi playlist' : 'Xóa khỏi thư viện'}" aria-label="${playlist ? 'Xóa khỏi playlist' : 'Xóa khỏi thư viện'}: ${escapeHtml(track.title)}">${icon('close', 'icon icon-small')}</button></div>`).join('');
+  list.innerHTML = visibleTracks.map(({ track, index: i }) => `<div class="track-row" data-index="${i}" role="button" tabindex="0"><span class="track-number">${i === current ? icon('music', 'icon icon-small') : String(i + 1).padStart(2, '0')}</span><span class="track-thumb">${track.artworkUrl ? `<img src="${track.artworkUrl}" alt="" />` : icon('music')}</span><span class="track-info"><b>${escapeHtml(track.title)}</b><small>${escapeHtml(track.artist)}</small></span><span class="track-album">${escapeHtml(track.album || 'Trên máy Mac')}</span><span class="track-duration">${time(track.duration)}</span><button class="track-enqueue" data-enqueue="${i}" title="Thêm vào hàng đợi" aria-label="Thêm ${escapeHtml(track.title)} vào hàng đợi">${icon('queue', 'icon icon-small')}</button><button class="track-remove" data-remove="${i}" title="${playlist ? 'Xóa khỏi playlist' : 'Xóa khỏi thư viện'}" aria-label="${playlist ? 'Xóa khỏi playlist' : 'Xóa khỏi thư viện'}: ${escapeHtml(track.title)}">${icon('close', 'icon icon-small')}</button></div>`).join('');
   list.querySelectorAll('.track-row').forEach(row => {
     const playRow = () => play(Number(row.dataset.index));
-    row.addEventListener('click', event => { if (!event.target.closest('.track-remove')) playRow(); });
+    row.addEventListener('click', event => { if (!event.target.closest('.track-remove,.track-enqueue')) playRow(); });
     row.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); playRow(); } });
   });
   list.querySelectorAll('.track-remove').forEach(button => button.addEventListener('click', event => {
     event.stopPropagation();
     if (playlist) removeFromPlaylist(playlist.id, tracks[Number(button.dataset.remove)].id);
     else removeTrack(Number(button.dataset.remove));
+  }));
+  list.querySelectorAll('.track-enqueue').forEach(button => button.addEventListener('click', event => {
+    event.stopPropagation();
+    addToQueue(Number(button.dataset.enqueue));
   }));
 }
 
@@ -323,12 +328,53 @@ function toggleFavorite() {
 
 function nextTrack() {
   if (current < 0) return;
+  while (queue.length) {
+    const queuedTrackId = queue.shift();
+    const queuedIndex = tracks.findIndex(track => track.id === queuedTrackId);
+    if (queuedIndex >= 0) {
+      renderQueue();
+      play(queuedIndex);
+      return;
+    }
+  }
   if (shuffle && tracks.length > 1) {
     const options = tracks.map((_, index) => index).filter(index => index !== current);
     play(options[Math.floor(Math.random() * options.length)]);
     return;
   }
   play(current + 1);
+}
+
+function addToQueue(trackIndex) {
+  const track = tracks[trackIndex];
+  if (!track) return;
+  queue.push(track.id);
+  renderQueue();
+}
+
+function renderQueue() {
+  const panel = document.querySelector('#queue-panel');
+  const items = document.querySelector('#queue-items');
+  document.querySelector('#queue-count').textContent = queue.length;
+  if (!queue.length) {
+    items.innerHTML = '<p class="playlist-menu-hint">Hàng đợi đang trống. Dùng biểu tượng hàng đợi cạnh mỗi bài hát để thêm nhạc.</p>';
+    return;
+  }
+  items.innerHTML = queue.map((trackId, index) => {
+    const track = tracks.find(item => item.id === trackId);
+    return track ? `<div class="queue-item"><button class="queue-play" data-play-queued="${index}" aria-label="Phát ${escapeHtml(track.title)}"><span class="queue-art">${track.artworkUrl ? `<img src="${track.artworkUrl}" alt="" />` : icon('music', 'icon icon-small')}</span><span><b>${escapeHtml(track.title)}</b><small>${escapeHtml(track.artist)}</small></span></button><button class="queue-remove" data-remove-queued="${index}" title="Bỏ khỏi hàng đợi" aria-label="Bỏ ${escapeHtml(track.title)} khỏi hàng đợi">${icon('close', 'icon icon-small')}</button></div>` : '';
+  }).join('');
+  items.querySelectorAll('[data-play-queued]').forEach(button => button.addEventListener('click', () => {
+    const index = Number(button.dataset.playQueued);
+    const [trackId] = queue.splice(index, 1);
+    const trackIndex = tracks.findIndex(track => track.id === trackId);
+    renderQueue();
+    if (trackIndex >= 0) play(trackIndex);
+  }));
+  items.querySelectorAll('[data-remove-queued]').forEach(button => button.addEventListener('click', () => {
+    queue.splice(Number(button.dataset.removeQueued), 1);
+    renderQueue();
+  }));
 }
 
 async function importFiles(files) {
@@ -371,6 +417,10 @@ async function importFiles(files) {
 async function removeTrack(index) {
   const [track] = tracks.splice(index, 1);
   if (!track) return;
+  for (let queuedIndex = queue.length - 1; queuedIndex >= 0; queuedIndex -= 1) {
+    if (queue[queuedIndex] === track.id) queue.splice(queuedIndex, 1);
+  }
+  renderQueue();
   URL.revokeObjectURL(track.url);
   if (track.artworkUrl) URL.revokeObjectURL(track.artworkUrl);
   deleteSavedTrack(track.id).catch(error => console.error('Không xóa được bài hát khỏi thư viện:', error));
@@ -423,6 +473,16 @@ document.querySelector('#playlist-menu-toggle').addEventListener('click', () => 
   const menu = document.querySelector('#playlist-menu');
   renderPlaylistMenu(menu.hidden);
 });
+document.querySelector('#queue-toggle').addEventListener('click', () => {
+  const panel = document.querySelector('#queue-panel');
+  document.querySelector('#playlist-menu').hidden = true;
+  if (panel.hidden) { renderQueue(); panel.hidden = false; }
+  else panel.hidden = true;
+});
+document.querySelector('#clear-queue').addEventListener('click', () => {
+  queue.length = 0;
+  renderQueue();
+});
 document.querySelector('#open-library').addEventListener('click', () => setCollection('all'));
 document.querySelector('#sort-tracks').addEventListener('change', event => {
   sortMode = event.currentTarget.value;
@@ -430,7 +490,10 @@ document.querySelector('#sort-tracks').addEventListener('change', event => {
   renderTracks();
 });
 document.addEventListener('click', event => {
-  if (!event.target.closest('.player-right')) document.querySelector('#playlist-menu').hidden = true;
+  if (!event.target.closest('.player-right')) {
+    document.querySelector('#playlist-menu').hidden = true;
+    document.querySelector('#queue-panel').hidden = true;
+  }
 });
 picker.addEventListener('change', async () => {
   await importFiles([...picker.files]);
@@ -459,7 +522,7 @@ audio.addEventListener('timeupdate', () => { document.querySelector('#elapsed').
 audio.addEventListener('loadedmetadata', () => { document.querySelector('#duration').textContent = time(audio.duration); updateSeekProgress(); });
 audio.addEventListener('ended', () => {
   if (repeat || current < 0) return;
-  if (shuffle || current < tracks.length - 1) nextTrack();
+  if (queue.length || shuffle || current < tracks.length - 1) nextTrack();
   else document.querySelector('#play-toggle').innerHTML = icon('play', 'icon icon-small');
 });
 document.querySelector('#search').addEventListener('input', event => {
