@@ -5,11 +5,67 @@ const picker = document.querySelector('#file-picker');
 const tracks = [];
 let current = -1;
 let repeat = false;
+let databasePromise;
 
 const time = (seconds) => {
   if (!Number.isFinite(seconds)) return '0:00';
   return `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 };
+
+function updateSeekProgress() {
+  const seek = document.querySelector('#seek');
+  const progress = audio.duration ? (audio.currentTime / audio.duration) * 100 : 0;
+  seek.style.setProperty('--progress', `${progress}%`);
+}
+
+function database() {
+  if (!databasePromise) {
+    databasePromise = new Promise((resolve, reject) => {
+      const request = indexedDB.open('sonora-library', 1);
+      request.onupgradeneeded = () => request.result.createObjectStore('tracks', { keyPath: 'id' });
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+  }
+  return databasePromise;
+}
+
+async function saveTrack(track) {
+  const db = await database();
+  const { url, ...record } = track;
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction('tracks', 'readwrite');
+    transaction.objectStore('tracks').put(record);
+    transaction.oncomplete = resolve;
+    transaction.onerror = () => reject(transaction.error);
+  });
+}
+
+async function deleteSavedTrack(id) {
+  const db = await database();
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction('tracks', 'readwrite');
+    transaction.objectStore('tracks').delete(id);
+    transaction.oncomplete = resolve;
+    transaction.onerror = () => reject(transaction.error);
+  });
+}
+
+async function restoreLibrary() {
+  try {
+    const db = await database();
+    const records = await new Promise((resolve, reject) => {
+      const request = db.transaction('tracks').objectStore('tracks').getAll();
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    records.sort((a, b) => a.addedAt - b.addedAt);
+    for (const record of records) tracks.push({ ...record, url: URL.createObjectURL(record.blob) });
+    renderTracks();
+  } catch (error) {
+    console.error('Không thể khôi phục thư viện Sonora:', error);
+  }
+}
 
 function renderTracks() {
   const list = document.querySelector('#track-list');
@@ -18,8 +74,16 @@ function renderTracks() {
     document.querySelector('#empty-import').onclick = () => picker.click();
     return;
   }
-  list.innerHTML = tracks.map((track, i) => `<button class="track-row" data-index="${i}"><span class="track-number">${i === current ? '♫' : String(i + 1).padStart(2, '0')}</span><span class="track-thumb">${['✳', '◉', '☼', '♫'][i % 4]}</span><span class="track-info"><b>${escapeHtml(track.title)}</b><small>${escapeHtml(track.artist)}</small></span><span class="track-album">On this Mac</span><span class="track-duration">${time(track.duration)}</span></button>`).join('');
-  list.querySelectorAll('.track-row').forEach(row => row.addEventListener('click', () => play(Number(row.dataset.index))));
+  list.innerHTML = tracks.map((track, i) => `<div class="track-row" data-index="${i}" role="button" tabindex="0"><span class="track-number">${i === current ? '♫' : String(i + 1).padStart(2, '0')}</span><span class="track-thumb">${['✳', '◉', '☼', '♫'][i % 4]}</span><span class="track-info"><b>${escapeHtml(track.title)}</b><small>${escapeHtml(track.artist)}</small></span><span class="track-album">Trên máy Mac</span><span class="track-duration">${time(track.duration)}</span><button class="track-remove" data-remove="${i}" title="Xóa khỏi thư viện" aria-label="Xóa ${escapeHtml(track.title)}">×</button></div>`).join('');
+  list.querySelectorAll('.track-row').forEach(row => {
+    const playRow = () => play(Number(row.dataset.index));
+    row.addEventListener('click', event => { if (!event.target.closest('.track-remove')) playRow(); });
+    row.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); playRow(); } });
+  });
+  list.querySelectorAll('.track-remove').forEach(button => button.addEventListener('click', event => {
+    event.stopPropagation();
+    removeTrack(Number(button.dataset.remove));
+  }));
 }
 
 function escapeHtml(value) {
@@ -31,7 +95,7 @@ function play(index) {
   current = (index + tracks.length) % tracks.length;
   const track = tracks[current];
   audio.src = track.url;
-  audio.play().catch(() => {});
+  audio.play().catch(error => console.warn('Không phát được tệp âm thanh:', error));
   document.querySelector('#now-title').textContent = track.title;
   document.querySelector('#now-artist').textContent = track.artist;
   document.querySelector('#player-art').textContent = ['✳', '◉', '☼', '♫'][current % 4];
@@ -40,19 +104,61 @@ function play(index) {
   renderTracks();
 }
 
-document.querySelectorAll('#add-music,#import-button,#open-files,#empty-import').forEach(button => button?.addEventListener('click', () => picker.click()));
-picker.addEventListener('change', () => {
-  for (const file of picker.files) {
-    const url = URL.createObjectURL(file);
-    const title = file.name.replace(/\.[^.]+$/, '');
-    const track = { title, artist: 'Tệp nhạc trên thiết bị', url, duration: 0 };
+async function importFiles(files) {
+  let firstNewTrack = -1;
+  for (const file of files) {
+    if (!file.type.startsWith('audio/') && !/\.(mp3|m4a|wav|flac|aac|ogg)$/i.test(file.name)) continue;
+    const id = `${file.name}:${file.size}:${file.lastModified}`;
+    if (tracks.some(track => track.id === id)) continue;
+    const track = {
+      id,
+      title: file.name.replace(/\.[^.]+$/, ''),
+      artist: 'Tệp nhạc trên thiết bị',
+      blob: file,
+      url: URL.createObjectURL(file),
+      duration: 0,
+      addedAt: Date.now()
+    };
     tracks.push(track);
+    if (firstNewTrack < 0) firstNewTrack = tracks.length - 1;
+    try { await saveTrack(track); }
+    catch (error) { console.error('Không lưu được tệp vào thư viện:', error); }
+
     const probe = new Audio();
-    probe.src = url;
-    probe.addEventListener('loadedmetadata', () => { track.duration = probe.duration; renderTracks(); }, { once: true });
+    probe.src = track.url;
+    probe.addEventListener('loadedmetadata', () => {
+      track.duration = probe.duration;
+      saveTrack(track).catch(error => console.error('Không lưu được thời lượng bài hát:', error));
+      renderTracks();
+    }, { once: true });
   }
-  if (tracks.length && current < 0) play(0);
+  if (tracks.length && current < 0 && firstNewTrack >= 0) play(firstNewTrack);
   renderTracks();
+}
+
+async function removeTrack(index) {
+  const [track] = tracks.splice(index, 1);
+  if (!track) return;
+  URL.revokeObjectURL(track.url);
+  deleteSavedTrack(track.id).catch(error => console.error('Không xóa được bài hát khỏi thư viện:', error));
+  if (current === index) {
+    audio.pause();
+    audio.removeAttribute('src');
+    current = -1;
+    document.querySelector('#now-title').textContent = 'Chưa phát nhạc';
+    document.querySelector('#now-artist').textContent = 'Thêm tệp nhạc của bạn';
+    document.querySelector('#play-toggle').textContent = '▶';
+    document.querySelector('#elapsed').textContent = '0:00';
+    document.querySelector('#duration').textContent = '0:00';
+    document.querySelector('#seek').value = 0;
+    updateSeekProgress();
+  } else if (current > index) current -= 1;
+  renderTracks();
+}
+
+document.querySelectorAll('#add-music,#import-button,#open-files').forEach(button => button.addEventListener('click', () => picker.click()));
+picker.addEventListener('change', async () => {
+  await importFiles([...picker.files]);
   picker.value = '';
 });
 
@@ -65,9 +171,10 @@ document.querySelector('#previous').addEventListener('click', () => current >= 0
 document.querySelector('#next').addEventListener('click', () => current >= 0 && play(current + 1));
 document.querySelector('#repeat').addEventListener('click', (event) => { repeat = !repeat; event.currentTarget.style.color = repeat ? '#c7e58b' : ''; audio.loop = repeat; });
 document.querySelector('#volume').addEventListener('input', event => { audio.volume = Number(event.target.value) / 100; });
-document.querySelector('#seek').addEventListener('input', event => { if (audio.duration) audio.currentTime = audio.duration * Number(event.target.value) / 100; });
-audio.addEventListener('timeupdate', () => { document.querySelector('#elapsed').textContent = time(audio.currentTime); document.querySelector('#seek').value = audio.duration ? (audio.currentTime / audio.duration) * 100 : 0; });
-audio.addEventListener('loadedmetadata', () => { document.querySelector('#duration').textContent = time(audio.duration); });
+audio.volume = Number(document.querySelector('#volume').value) / 100;
+document.querySelector('#seek').addEventListener('input', event => { if (audio.duration) audio.currentTime = audio.duration * Number(event.target.value) / 100; updateSeekProgress(); });
+audio.addEventListener('timeupdate', () => { document.querySelector('#elapsed').textContent = time(audio.currentTime); document.querySelector('#seek').value = audio.duration ? (audio.currentTime / audio.duration) * 100 : 0; updateSeekProgress(); });
+audio.addEventListener('loadedmetadata', () => { document.querySelector('#duration').textContent = time(audio.duration); updateSeekProgress(); });
 audio.addEventListener('ended', () => { if (!repeat && current >= 0 && current < tracks.length - 1) play(current + 1); else if (!repeat && current === tracks.length - 1) document.querySelector('#play-toggle').textContent = '▶'; });
 document.querySelector('#search').addEventListener('input', event => {
   const query = event.target.value.trim().toLocaleLowerCase('vi');
@@ -85,3 +192,4 @@ document.querySelector('#play-featured').addEventListener('click', () => tracks.
 document.querySelector('#search').addEventListener('keydown', event => { if (event.key === 'Escape') { event.currentTarget.value = ''; event.currentTarget.dispatchEvent(new Event('input')); } });
 window.addEventListener('keydown', event => { if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); document.querySelector('#search').focus(); } });
 renderTracks();
+restoreLibrary();

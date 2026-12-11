@@ -6,10 +6,11 @@ Sonora là ứng dụng nghe nhạc macOS đầu tiên của Minh, viết phần
 
 - Giao diện desktop tối, thư viện và trình phát cố định ở cuối cửa sổ.
 - Thêm tệp nhạc từ máy; phát, tạm dừng, tua, âm lượng, lặp lại và chuyển bài.
+- Thư viện được lưu cục bộ giữa các lần mở app; có thể xóa bài khỏi thư viện.
 - Tìm bài trong thư viện đã thêm.
 - Giao diện và lời giải thích tiếng Việt.
 
-Định dạng phát được phụ thuộc codec mà WebView của macOS hỗ trợ. Thư viện được giữ trong bộ nhớ trong phiên hiện tại; lưu thư viện qua lần mở app sau là một mốc tiếp theo.
+Định dạng phát được phụ thuộc codec mà WebView của macOS hỗ trợ. Tệp được lưu trong IndexedDB cục bộ của ứng dụng, không gửi lên máy chủ. Bản chạy trong chế độ phát triển và bản đóng gói có vùng lưu WebView riêng.
 
 ## Chạy trên macOS
 
@@ -20,11 +21,13 @@ npm install
 npm run dev
 ```
 
-Đóng cửa sổ app để dừng chế độ phát triển. Để đóng gói bản macOS:
+Đóng cửa sổ app để dừng chế độ phát triển. Để tạo ứng dụng `.app`:
 
 ```sh
-npm run build
+npm run build:mac-app
 ```
+
+Ứng dụng được tạo tại `src-tauri/target/release/bundle/macos/Sonora.app`. `npm run build` đóng gói cả DMG; nếu chỉ cần chạy app trên Mac thì dùng lệnh ở trên.
 
 ## Tích hợp dịch vụ nhạc
 
