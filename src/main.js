@@ -345,7 +345,8 @@ function play(index, { fromQueue = false } = {}) {
   const track = tracks[current];
   track.lastPlayedAt = Date.now();
   saveTrack(track).catch(error => console.warn('Không lưu được lịch sử phát:', error));
-  if (queue.length && !fromQueue) queueResumeTrackId = track.id;
+  if (!fromQueue && queueResumeTrackId) queueResumeTrackId = queue.length ? track.id : null;
+  else if (queue.length && !fromQueue) queueResumeTrackId = track.id;
   try {
     localStorage.setItem('sonora-last-track', track.id);
     localStorage.setItem('sonora-last-position', '0');
@@ -547,7 +548,7 @@ function nextTrack({ ended = false } = {}) {
   }
   let referenceId = tracks[current]?.id;
   const contextTracks = playbackContext?.map(id => tracks.findIndex(track => track.id === id)).filter(index => index >= 0) ?? null;
-  if (contextTracks && !contextTracks.some(index => tracks[index].id === referenceId) && queueResumeTrackId) {
+  if (queueResumeTrackId) {
     referenceId = queueResumeTrackId;
     queueResumeTrackId = null;
   }
@@ -568,17 +569,20 @@ function nextTrack({ ended = false } = {}) {
     return;
   }
   if (shuffle && tracks.length > 1) {
-    const options = tracks.map((_, index) => index).filter(index => index !== current);
+    const referenceIndex = tracks.findIndex(track => track.id === referenceId);
+    const options = tracks.map((_, index) => index).filter(index => index !== referenceIndex);
     play(options[Math.floor(Math.random() * options.length)]);
     return;
   }
-  if (ended && current >= tracks.length - 1) {
+  const referenceIndex = tracks.findIndex(track => track.id === referenceId);
+  const nextIndex = referenceIndex >= 0 ? referenceIndex + 1 : current + 1;
+  if (ended && nextIndex >= tracks.length) {
     if (repeatMode === 'all') { play(0); return; }
     setPlaybackButton(false);
     try { localStorage.setItem('sonora-last-position', '0'); } catch {}
     return;
   }
-  play(current + 1);
+  play(nextIndex);
 }
 
 function previousTrack() {
@@ -626,6 +630,7 @@ function renderQueue() {
   }));
   items.querySelectorAll('[data-remove-queued]').forEach(button => button.addEventListener('click', () => {
     queue.splice(Number(button.dataset.removeQueued), 1);
+    if (!queue.length) queueResumeTrackId = null;
     renderQueue();
   }));
 }
