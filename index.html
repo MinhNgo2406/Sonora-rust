@@ -19,6 +19,7 @@
           <button class="nav-item active" data-view="home"><span class="nav-icon">⌂</span> Trang chủ</button>
           <button class="nav-item" data-view="search"><span class="nav-icon">⌕</span> Tìm kiếm</button>
           <button class="nav-item" data-view="library"><span class="nav-icon">▤</span> Thư viện</button>
+          <button class="nav-item" data-view="favorites"><span class="nav-icon">♡</span> Yêu thích <span id="favorites-count" class="nav-count">0</span></button>
         </nav>
         <div class="side-label">BỘ SƯU TẬP <button class="plus" id="add-music" title="Thêm nhạc từ máy">＋</button></div>
         <div class="library-list">
@@ -41,7 +42,7 @@
           <footer>SONORA <span>ÂM NHẠC, THEO NHỊP CỦA RIÊNG BẠN</span><span>BUILD 0.1.0</span></footer>
         </section>
       </main>
-      <div class="player"><div class="now-playing"><div id="player-art" class="player-art">♫</div><div class="now-meta"><b id="now-title">Chưa phát nhạc</b><small id="now-artist">Thêm tệp nhạc của bạn</small></div><button class="like" title="Yêu thích">♡</button></div><div class="playback"><div class="controls"><button class="control" title="Phát ngẫu nhiên">⤨</button><button class="control" id="previous" title="Bài trước">|‹</button><button id="play-toggle" class="play-toggle" title="Phát">▶</button><button class="control" id="next" title="Bài tiếp">›|</button><button class="control" id="repeat" title="Lặp lại">↻</button></div><div class="timeline"><span id="elapsed">0:00</span><input id="seek" type="range" min="0" max="100" value="0" /><span id="duration">0:00</span></div></div><div class="player-right"><button class="control">☷</button><span class="volume-icon">◖</span><input id="volume" type="range" min="0" max="100" value="75" /><button class="expand">⛶</button></div></div>
+      <div class="player"><div class="now-playing"><div id="player-art" class="player-art">♫</div><div class="now-meta"><b id="now-title">Chưa phát nhạc</b><small id="now-artist">Thêm tệp nhạc của bạn</small></div><button id="favorite-toggle" class="like" title="Thêm vào yêu thích" aria-label="Thêm vào yêu thích">♡</button></div><div class="playback"><div class="controls"><button id="shuffle-toggle" class="control" title="Phát ngẫu nhiên" aria-label="Bật phát ngẫu nhiên">⤨</button><button class="control" id="previous" title="Bài trước">|‹</button><button id="play-toggle" class="play-toggle" title="Phát">▶</button><button class="control" id="next" title="Bài tiếp">›|</button><button class="control" id="repeat" title="Lặp lại">↻</button></div><div class="timeline"><span id="elapsed">0:00</span><input id="seek" type="range" min="0" max="100" value="0" /><span id="duration">0:00</span></div></div><div class="player-right"><button class="control">☷</button><span class="volume-icon">◖</span><input id="volume" type="range" min="0" max="100" value="75" /><button class="expand">⛶</button></div></div>
       <input id="file-picker" type="file" accept="audio/*,.mp3,.m4a,.wav,.flac,.aac,.ogg" multiple hidden /><audio id="audio" preload="metadata"></audio>
     </div>
     <script type="module" src="/src/main.js"></script>
