@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#11120f" />
+    <title>Sonora — Music, in your own rhythm</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar">
+        <a class="brand" href="#"><span class="brand-mark"><i></i><i></i><i></i></span><span>sonora<span class="brand-dot">.</span></span></a>
+        <div class="profile"><div class="avatar">M</div><div><b>Minh’s space</b><small>Personal library</small></div><span class="chevron">⌄</span></div>
+        <nav class="main-nav" aria-label="Điều hướng">
+          <button class="nav-item active" data-view="home"><span class="nav-icon">⌂</span> Trang chủ</button>
+          <button class="nav-item" data-view="search"><span class="nav-icon">⌕</span> Tìm kiếm</button>
+          <button class="nav-item" data-view="library"><span class="nav-icon">▤</span> Thư viện</button>
+        </nav>
+        <div class="side-label">BỘ SƯU TẬP <button class="plus" id="add-music" title="Thêm nhạc từ máy">＋</button></div>
+        <div class="library-list">
+          <button class="collection active"><span class="collection-cover cover-one">♫</span><span><b>Nghe gần đây</b><small>Danh sách tự động</small></span></button>
+          <button class="collection"><span class="collection-cover cover-two">☼</span><span><b>Slow mornings</b><small>Playlist · 24 bài</small></span></button>
+          <button class="collection"><span class="collection-cover cover-three">◉</span><span><b>Đêm thành phố</b><small>Playlist · 18 bài</small></span></button>
+          <button class="collection"><span class="collection-cover cover-four">✳</span><span><b>Giai điệu Việt</b><small>Playlist · 32 bài</small></span></button>
+        </div>
+        <div class="side-bottom"><div class="cloud-card"><div class="cloud-icon">↥</div><b>Nhạc của bạn</b><p>Thêm tệp nhạc từ Mac để nghe trong Sonora.</p><button id="import-button">Chọn tệp nhạc <span>↗</span></button></div><div class="side-foot"><span class="status-dot"></span> Thư viện trên thiết bị</div></div>
+      </aside>
+
+      <main class="main-panel">
+        <header class="topbar"><div class="history"><button aria-label="Quay lại">‹</button><button aria-label="Tiến tới">›</button></div><label class="searchbox"><span>⌕</span><input id="search" placeholder="Tìm bài hát trong thư viện" /><kbd>⌘ K</kbd></label><div class="top-actions"><button class="icon-button" title="Thông báo">♧</button><div class="user-chip"><span class="avatar small">M</span><span>Minh</span><span>⌄</span></div></div></header>
+        <section class="content">
+          <div class="welcome-row"><div><div class="eyebrow"><span class="sun">✳</span> THỨ SÁU, 11 THÁNG 12</div><h1>Chào buổi sáng, Minh<span class="period">.</span></h1><p class="subheading">Một chút nhạc hay, cho ngày thêm dịu dàng.</p></div><button class="outline-button" id="open-files"><span>＋</span> Thêm nhạc</button></div>
+          <section class="hero"><div class="hero-orb orb-a"></div><div class="hero-orb orb-b"></div><div class="hero-copy"><div class="hero-tag"><span class="pulse"></span> GỢI Ý HÔM NAY</div><h2>Khoảnh khắc<br /><em>chậm lại.</em></h2><p>Những thanh âm êm dịu để bạn tìm thấy nhịp riêng của mình.</p><button id="play-featured" class="hero-play"><span>▶</span> Khám phá tuyển tập</button></div><div class="hero-art"><div class="art-disc"><div class="disc-label"><span>SONORA</span><b>vol. 01</b><i>✳</i></div></div><div class="art-leaf leaf-one"></div><div class="art-leaf leaf-two"></div><div class="art-caption">S O F T&nbsp; F O C U S <span>✳</span></div></div><div class="hero-index">01 <span>/</span> 04</div></section>
+          <section class="section-block"><div class="section-heading"><div><h3>Chọn theo tâm trạng</h3><p>Để âm nhạc tìm đúng bạn hôm nay</p></div><button class="text-link">Xem tất cả <span>↗</span></button></div><div class="mood-grid"><button class="mood-card mood-sun" data-mood="morning"><span class="mood-symbol">☼</span><b>Buổi sáng êm</b><small>Nhẹ nhàng · Tươi mới</small><span class="mood-arrow">↗</span></button><button class="mood-card mood-dusk" data-mood="focus"><span class="mood-symbol">◒</span><b>Tập trung sâu</b><small>Không lời · Bình yên</small><span class="mood-arrow">↗</span></button><button class="mood-card mood-rose" data-mood="evening"><span class="mood-symbol">✳</span><b>Chiều lãng đãng</b><small>Ấm áp · Mơ màng</small><span class="mood-arrow">↗</span></button><button class="mood-card mood-blue" data-mood="night"><span class="mood-symbol">☾</span><b>Đêm thành phố</b><small>Chill · Một chút cô đơn</small><span class="mood-arrow">↗</span></button></div></section>
+          <section class="section-block recent-section"><div class="section-heading"><div><h3>Nghe gần đây</h3><p>Tiếp tục nơi bạn vừa dừng lại</p></div><button class="text-link">Mở thư viện <span>↗</span></button></div><div id="track-list" class="track-list"><div class="empty-state"><div class="empty-note">♫</div><div><b>Thư viện đang chờ giai điệu đầu tiên</b><p>Chọn một tệp MP3, M4A, WAV hoặc FLAC từ máy để bắt đầu.</p></div><button id="empty-import" class="mini-import">Chọn nhạc <span>＋</span></button></div></div></section>
+          <div class="service-note"><span>✳</span><p><b>Sonora đang ở giai đoạn đầu.</b> Nghe nhạc từ tệp cá nhân đã sẵn sàng. Kết nối Spotify / YouTube Music sẽ được bổ sung theo API chính thức và quyền gói tài khoản.</p></div>
+          <footer>SONORA <span>ÂM NHẠC, THEO NHỊP CỦA RIÊNG BẠN</span><span>BUILD 0.1.0</span></footer>
+        </section>
+      </main>
+      <div class="player"><div class="now-playing"><div id="player-art" class="player-art">♫</div><div class="now-meta"><b id="now-title">Chưa phát nhạc</b><small id="now-artist">Thêm tệp nhạc của bạn</small></div><button class="like" title="Yêu thích">♡</button></div><div class="playback"><div class="controls"><button class="control" title="Phát ngẫu nhiên">⤨</button><button class="control" id="previous" title="Bài trước">|‹</button><button id="play-toggle" class="play-toggle" title="Phát">▶</button><button class="control" id="next" title="Bài tiếp">›|</button><button class="control" id="repeat" title="Lặp lại">↻</button></div><div class="timeline"><span id="elapsed">0:00</span><input id="seek" type="range" min="0" max="100" value="0" /><span id="duration">0:00</span></div></div><div class="player-right"><button class="control">☷</button><span class="volume-icon">◖</span><input id="volume" type="range" min="0" max="100" value="75" /><button class="expand">⛶</button></div></div>
+      <input id="file-picker" type="file" accept="audio/*,.mp3,.m4a,.wav,.flac,.aac,.ogg" multiple hidden /><audio id="audio" preload="metadata"></audio>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

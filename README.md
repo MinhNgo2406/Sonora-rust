@@ -1,0 +1,37 @@
+# Sonora
+
+Sonora là ứng dụng nghe nhạc macOS đầu tiên của Minh, viết phần vỏ ứng dụng bằng Rust/Tauri. Giao diện dùng HTML/CSS/JavaScript, còn Rust quản lý ứng dụng desktop và các chức năng hệ thống.
+
+## Mốc 1: trình phát nhạc cá nhân
+
+- Giao diện desktop tối, thư viện và trình phát cố định ở cuối cửa sổ.
+- Thêm tệp nhạc từ máy; phát, tạm dừng, tua, âm lượng, lặp lại và chuyển bài.
+- Tìm bài trong thư viện đã thêm.
+- Giao diện và lời giải thích tiếng Việt.
+
+Định dạng phát được phụ thuộc codec mà WebView của macOS hỗ trợ. Thư viện được giữ trong bộ nhớ trong phiên hiện tại; lưu thư viện qua lần mở app sau là một mốc tiếp theo.
+
+## Chạy trên macOS
+
+Cần Rust (rustup), Xcode Command Line Tools và Node.js/npm.
+
+```sh
+npm install
+npm run dev
+```
+
+Đóng cửa sổ app để dừng chế độ phát triển. Để đóng gói bản macOS:
+
+```sh
+npm run build
+```
+
+## Tích hợp dịch vụ nhạc
+
+Mốc hiện tại **chưa đăng nhập Spotify/YouTube Music**. Spotify cần ứng dụng OAuth do chủ dự án đăng ký và quyền/thiết lập phù hợp cho phát nhạc; Premium không tự cấp quyền tải mọi bài thành tệp. YouTube Music không cung cấp API công khai cho ứng dụng bên thứ ba để phát toàn bộ catalog và tải tùy ý. Vì vậy Sonora không bỏ quảng cáo, trích xuất luồng hay tải nội dung được bảo vệ. Tích hợp sau này chỉ dùng API/SDK và quyền truy cập chính thức, giữ yêu cầu gói Premium của nhà cung cấp.
+
+## Mã nguồn
+
+- `src-tauri/`: ứng dụng và lệnh nền Rust.
+- `src/`: giao diện, logic phát nhạc.
+- `GHI_CHU_HOC_RUST.md`: ghi chú cá nhân, được `.gitignore` loại khỏi Git.

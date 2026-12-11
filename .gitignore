@@ -1,0 +1,12 @@
+/target
+/node_modules
+/dist
+/.DS_Store
+
+# Ghi chú học Rust cá nhân; không đưa lên GitHub.
+/GHI_CHU_HOC_RUST.md
+
+# Bí mật OAuth và cấu hình máy cá nhân.
+.env
+.env.*
+!.env.example
