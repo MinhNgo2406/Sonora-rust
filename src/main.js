@@ -3,6 +3,7 @@ import './style.css';
 const audio = document.querySelector('#audio');
 const picker = document.querySelector('#file-picker');
 const tracks = [];
+const playlists = [];
 let current = -1;
 let repeat = false;
 let shuffle = false;
@@ -23,8 +24,12 @@ function updateSeekProgress() {
 function database() {
   if (!databasePromise) {
     databasePromise = new Promise((resolve, reject) => {
-      const request = indexedDB.open('sonora-library', 1);
-      request.onupgradeneeded = () => request.result.createObjectStore('tracks', { keyPath: 'id' });
+      const request = indexedDB.open('sonora-library', 2);
+      request.onupgradeneeded = () => {
+        const stores = request.result.objectStoreNames;
+        if (!stores.contains('tracks')) request.result.createObjectStore('tracks', { keyPath: 'id' });
+        if (!stores.contains('playlists')) request.result.createObjectStore('playlists', { keyPath: 'id' });
+      };
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
@@ -53,27 +58,92 @@ async function deleteSavedTrack(id) {
   });
 }
 
+async function readAll(storeName) {
+  const db = await database();
+  return new Promise((resolve, reject) => {
+    const request = db.transaction(storeName).objectStore(storeName).getAll();
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+async function savePlaylist(playlist) {
+  const db = await database();
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction('playlists', 'readwrite');
+    transaction.objectStore('playlists').put(playlist);
+    transaction.oncomplete = resolve;
+    transaction.onerror = () => reject(transaction.error);
+  });
+}
+
+async function deleteSavedPlaylist(id) {
+  const db = await database();
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction('playlists', 'readwrite');
+    transaction.objectStore('playlists').delete(id);
+    transaction.oncomplete = resolve;
+    transaction.onerror = () => reject(transaction.error);
+  });
+}
+
 async function restoreLibrary() {
   try {
-    const db = await database();
-    const records = await new Promise((resolve, reject) => {
-      const request = db.transaction('tracks').objectStore('tracks').getAll();
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
+    const [records, savedPlaylists] = await Promise.all([readAll('tracks'), readAll('playlists')]);
     records.sort((a, b) => a.addedAt - b.addedAt);
     for (const record of records) tracks.push({ ...record, url: URL.createObjectURL(record.blob) });
+    savedPlaylists.sort((a, b) => a.createdAt - b.createdAt);
+    playlists.push(...savedPlaylists);
+    renderPlaylistList();
     renderTracks();
   } catch (error) {
     console.error('Không thể khôi phục thư viện Sonora:', error);
   }
 }
 
+function selectedPlaylist() {
+  if (!activeCollection.startsWith('playlist:')) return null;
+  return playlists.find(playlist => playlist.id === activeCollection.slice('playlist:'.length)) ?? null;
+}
+
+function renderPlaylistList() {
+  const list = document.querySelector('#playlist-list');
+  if (!playlists.length) {
+    list.innerHTML = '<div class="playlist-empty">Chưa có playlist nào</div>';
+    return;
+  }
+  list.innerHTML = playlists.map(playlist => {
+    const selected = activeCollection === `playlist:${playlist.id}`;
+    const count = playlist.trackIds.length;
+    return `<div class="playlist-entry"><button class="collection${selected ? ' active' : ''}" data-open-playlist="${escapeHtml(playlist.id)}"><span class="collection-cover"><svg class="icon"><use href="#icon-music" /></svg></span><span class="collection-copy"><b>${escapeHtml(playlist.name)}</b><small>Playlist · ${count} ${count === 1 ? 'bài' : 'bài'}</small></span></button><button class="playlist-delete" data-delete-playlist="${escapeHtml(playlist.id)}" title="Xóa playlist" aria-label="Xóa playlist ${escapeHtml(playlist.name)}">${icon('close', 'icon icon-small')}</button></div>`;
+  }).join('');
+  list.querySelectorAll('[data-open-playlist]').forEach(button => button.addEventListener('click', () => setCollection(`playlist:${button.dataset.openPlaylist}`)));
+  list.querySelectorAll('[data-delete-playlist]').forEach(button => button.addEventListener('click', event => {
+    event.stopPropagation();
+    removePlaylist(button.dataset.deletePlaylist);
+  }));
+}
+
 function renderTracks() {
   const list = document.querySelector('#track-list');
+  const playlist = selectedPlaylist();
   const visibleTracks = tracks.map((track, index) => ({ track, index }))
-    .filter(({ track }) => activeCollection !== 'favorites' || track.favorite);
+    .filter(({ track }) => {
+      if (activeCollection === 'favorites') return track.favorite;
+      if (playlist) return playlist.trackIds.includes(track.id);
+      return true;
+    });
   document.querySelector('#favorites-count').textContent = tracks.filter(track => track.favorite).length;
+  document.querySelector('#track-heading').textContent = playlist?.name ?? (activeCollection === 'favorites' ? 'Yêu thích' : 'Nghe gần đây');
+  document.querySelector('#track-subtitle').textContent = playlist ? `${playlist.trackIds.length} bài trong playlist` : activeCollection === 'favorites' ? 'Những bài hát bạn đã lưu' : 'Tiếp tục nơi bạn vừa dừng lại';
+  document.querySelector('#open-library').onclick = () => setCollection('all');
+  document.querySelector('#open-library').hidden = activeCollection === 'all';
+  renderPlaylistList();
+  if (playlist && !visibleTracks.length) {
+    list.innerHTML = `<div class="empty-state"><div class="empty-note">${icon('music')}</div><div><b>Playlist này chưa có bài hát</b><p>Chọn một bài trong thư viện rồi dùng nút danh sách phát để thêm vào đây.</p></div><button id="empty-add-current" class="mini-import" ${current < 0 ? 'disabled' : ''}>Thêm bài đang phát ${icon('plus', 'icon icon-small')}</button></div>`;
+    document.querySelector('#empty-add-current').onclick = () => renderPlaylistMenu(true);
+    return;
+  }
   if (!visibleTracks.length && activeCollection === 'favorites') {
     list.innerHTML = `<div class="empty-state"><div class="empty-note">${icon('heart')}</div><div><b>Chưa có bài yêu thích</b><p>Chạm vào trái tim ở thanh phát để lưu bài hát tại đây.</p></div><button id="empty-library" class="mini-import">Mở thư viện ${icon('external', 'icon icon-small')}</button></div>`;
     document.querySelector('#empty-library').onclick = () => setCollection('all');
@@ -84,7 +154,7 @@ function renderTracks() {
     document.querySelector('#empty-import').onclick = () => picker.click();
     return;
   }
-  list.innerHTML = visibleTracks.map(({ track, index: i }) => `<div class="track-row" data-index="${i}" role="button" tabindex="0"><span class="track-number">${i === current ? icon('music', 'icon icon-small') : String(i + 1).padStart(2, '0')}</span><span class="track-thumb">${icon('music')}</span><span class="track-info"><b>${escapeHtml(track.title)}</b><small>${escapeHtml(track.artist)}</small></span><span class="track-album">Trên máy Mac</span><span class="track-duration">${time(track.duration)}</span><button class="track-remove" data-remove="${i}" title="Xóa khỏi thư viện" aria-label="Xóa ${escapeHtml(track.title)}">${icon('close', 'icon icon-small')}</button></div>`).join('');
+  list.innerHTML = visibleTracks.map(({ track, index: i }) => `<div class="track-row" data-index="${i}" role="button" tabindex="0"><span class="track-number">${i === current ? icon('music', 'icon icon-small') : String(i + 1).padStart(2, '0')}</span><span class="track-thumb">${icon('music')}</span><span class="track-info"><b>${escapeHtml(track.title)}</b><small>${escapeHtml(track.artist)}</small></span><span class="track-album">Trên máy Mac</span><span class="track-duration">${time(track.duration)}</span><button class="track-remove" data-remove="${i}" title="${playlist ? 'Xóa khỏi playlist' : 'Xóa khỏi thư viện'}" aria-label="${playlist ? 'Xóa khỏi playlist' : 'Xóa khỏi thư viện'}: ${escapeHtml(track.title)}">${icon('close', 'icon icon-small')}</button></div>`).join('');
   list.querySelectorAll('.track-row').forEach(row => {
     const playRow = () => play(Number(row.dataset.index));
     row.addEventListener('click', event => { if (!event.target.closest('.track-remove')) playRow(); });
@@ -92,7 +162,8 @@ function renderTracks() {
   });
   list.querySelectorAll('.track-remove').forEach(button => button.addEventListener('click', event => {
     event.stopPropagation();
-    removeTrack(Number(button.dataset.remove));
+    if (playlist) removeFromPlaylist(playlist.id, tracks[Number(button.dataset.remove)].id);
+    else removeTrack(Number(button.dataset.remove));
   }));
 }
 
@@ -133,6 +204,64 @@ function setCollection(collection) {
   document.querySelectorAll('.nav-item').forEach(item => item.classList.toggle('active', item.dataset.view === (collection === 'all' ? 'library' : collection)));
   renderTracks();
   document.querySelector('#track-list').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+async function createPlaylist(name) {
+  const cleanName = name.trim();
+  if (!cleanName) return;
+  const playlist = {
+    id: globalThis.crypto?.randomUUID?.() ?? `playlist-${Date.now()}`,
+    name: cleanName,
+    trackIds: [],
+    createdAt: Date.now()
+  };
+  playlists.push(playlist);
+  await savePlaylist(playlist);
+  setCollection(`playlist:${playlist.id}`);
+}
+
+async function removePlaylist(id) {
+  const index = playlists.findIndex(playlist => playlist.id === id);
+  if (index < 0) return;
+  playlists.splice(index, 1);
+  await deleteSavedPlaylist(id);
+  if (activeCollection === `playlist:${id}`) activeCollection = 'all';
+  renderTracks();
+}
+
+async function addToPlaylist(playlistId, trackIndex = current) {
+  const playlist = playlists.find(item => item.id === playlistId);
+  const track = tracks[trackIndex];
+  if (!playlist || !track || playlist.trackIds.includes(track.id)) return;
+  playlist.trackIds.push(track.id);
+  await savePlaylist(playlist);
+  renderTracks();
+  renderPlaylistMenu(true);
+}
+
+async function removeFromPlaylist(playlistId, trackId) {
+  const playlist = playlists.find(item => item.id === playlistId);
+  if (!playlist) return;
+  playlist.trackIds = playlist.trackIds.filter(id => id !== trackId);
+  await savePlaylist(playlist);
+  renderTracks();
+}
+
+function renderPlaylistMenu(open = false) {
+  const menu = document.querySelector('#playlist-menu');
+  const options = document.querySelector('#playlist-options');
+  if (current < 0) {
+    options.innerHTML = '<p class="playlist-menu-hint">Phát một bài hát trước để thêm vào playlist.</p>';
+  } else if (!playlists.length) {
+    options.innerHTML = '<p class="playlist-menu-hint">Tạo playlist đầu tiên để lưu bài hát này.</p>';
+  } else {
+    options.innerHTML = playlists.map(playlist => {
+      const added = playlist.trackIds.includes(tracks[current].id);
+      return `<button class="playlist-option" data-add-to-playlist="${escapeHtml(playlist.id)}" ${added ? 'disabled' : ''}><span>${escapeHtml(playlist.name)}</span><span>${added ? 'Đã thêm' : icon('plus', 'icon icon-small')}</span></button>`;
+    }).join('');
+    options.querySelectorAll('[data-add-to-playlist]').forEach(button => button.addEventListener('click', () => addToPlaylist(button.dataset.addToPlaylist)));
+  }
+  menu.hidden = !open;
 }
 
 function toggleFavorite() {
@@ -191,6 +320,11 @@ async function removeTrack(index) {
   if (!track) return;
   URL.revokeObjectURL(track.url);
   deleteSavedTrack(track.id).catch(error => console.error('Không xóa được bài hát khỏi thư viện:', error));
+  for (const playlist of playlists) {
+    const originalCount = playlist.trackIds.length;
+    playlist.trackIds = playlist.trackIds.filter(id => id !== track.id);
+    if (playlist.trackIds.length !== originalCount) savePlaylist(playlist).catch(error => console.error('Không cập nhật được playlist:', error));
+  }
   if (current === index) {
     audio.pause();
     audio.removeAttribute('src');
@@ -207,7 +341,37 @@ async function removeTrack(index) {
   renderTracks();
 }
 
-document.querySelectorAll('#add-music,#import-button,#open-files').forEach(button => button.addEventListener('click', () => picker.click()));
+document.querySelectorAll('#import-button,#open-files').forEach(button => button.addEventListener('click', () => picker.click()));
+document.querySelector('#create-playlist').addEventListener('click', () => {
+  document.querySelector('#playlist-name').value = '';
+  document.querySelector('#playlist-dialog').showModal();
+  document.querySelector('#playlist-name').focus();
+});
+document.querySelector('#menu-create-playlist').addEventListener('click', () => {
+  document.querySelector('#playlist-menu').hidden = true;
+  document.querySelector('#playlist-name').value = '';
+  document.querySelector('#playlist-dialog').showModal();
+  document.querySelector('#playlist-name').focus();
+});
+document.querySelector('#cancel-playlist').addEventListener('click', () => document.querySelector('#playlist-dialog').close());
+document.querySelector('#playlist-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  try {
+    await createPlaylist(document.querySelector('#playlist-name').value);
+    document.querySelector('#playlist-dialog').close();
+    document.querySelector('#playlist-menu').hidden = true;
+  } catch (error) {
+    console.error('Không tạo được playlist:', error);
+  }
+});
+document.querySelector('#playlist-menu-toggle').addEventListener('click', () => {
+  const menu = document.querySelector('#playlist-menu');
+  renderPlaylistMenu(menu.hidden);
+});
+document.querySelector('#open-library').addEventListener('click', () => setCollection('all'));
+document.addEventListener('click', event => {
+  if (!event.target.closest('.player-right')) document.querySelector('#playlist-menu').hidden = true;
+});
 picker.addEventListener('change', async () => {
   await importFiles([...picker.files]);
   picker.value = '';
@@ -245,6 +409,10 @@ document.querySelector('#search').addEventListener('input', event => {
 document.querySelectorAll('.nav-item').forEach(item => item.addEventListener('click', () => {
   if (item.dataset.view === 'library' || item.dataset.view === 'favorites') setCollection(item.dataset.view === 'library' ? 'all' : 'favorites');
   else {
+    if (item.dataset.view === 'home') {
+      activeCollection = 'all';
+      renderTracks();
+    }
     document.querySelectorAll('.nav-item').forEach(nav => nav.classList.toggle('active', nav === item));
   }
   if (item.dataset.view === 'search') document.querySelector('#search').focus();
