@@ -842,6 +842,19 @@ window.addEventListener('keydown', event => {
     document.querySelector('#search').focus();
     return;
   }
+  if (event.metaKey && event.shiftKey && event.key.toLowerCase() === 'n') {
+    event.preventDefault();
+    document.querySelector('#playlist-menu').hidden = true;
+    document.querySelector('#playlist-name').value = '';
+    document.querySelector('#playlist-dialog').showModal();
+    document.querySelector('#playlist-name').focus();
+    return;
+  }
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'o') {
+    event.preventDefault();
+    picker.click();
+    return;
+  }
   if (interactiveTarget || document.querySelector('#playlist-dialog').open || event.metaKey || event.ctrlKey || event.altKey) return;
   if (event.code === 'Space') {
     event.preventDefault();
