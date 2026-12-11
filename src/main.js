@@ -234,14 +234,37 @@ function renderTracks() {
     document.querySelector('#empty-import').onclick = () => picker.click();
     return;
   }
-  list.innerHTML = visibleTracks.map(({ track, index: i }) => `<div class="track-row" data-index="${i}" role="button" tabindex="0"><span class="track-number">${i === current ? icon('music', 'icon icon-small') : String(i + 1).padStart(2, '0')}</span><span class="track-thumb">${track.artworkUrl ? `<img src="${track.artworkUrl}" alt="" />` : icon('music')}</span><span class="track-info"><b>${escapeHtml(track.title)}</b><small>${escapeHtml(track.artist)}</small></span><span class="track-album">${escapeHtml(track.album || 'Trên máy Mac')}</span><span class="track-duration">${time(track.duration)}</span><button class="track-enqueue" data-enqueue="${i}" title="Thêm vào hàng đợi" aria-label="Thêm ${escapeHtml(track.title)} vào hàng đợi">${icon('queue', 'icon icon-small')}</button><button class="track-playlist" data-playlist-add="${i}" title="Thêm vào playlist" aria-label="Thêm ${escapeHtml(track.title)} vào playlist">${icon('plus', 'icon icon-small')}</button><button class="track-remove" data-remove="${i}" title="${playlist ? 'Xóa khỏi playlist' : 'Xóa khỏi thư viện'}" aria-label="${playlist ? 'Xóa khỏi playlist' : 'Xóa khỏi thư viện'}: ${escapeHtml(track.title)}">${icon('close', 'icon icon-small')}</button></div>`).join('');
+  list.innerHTML = visibleTracks.map(({ track, index: i }) => `<div class="track-row${playlist ? ' playlist-track-row' : ''}" data-index="${i}" data-track-id="${escapeHtml(track.id)}" role="button" tabindex="0" draggable="${Boolean(playlist)}"><span class="track-number">${i === current ? icon('music', 'icon icon-small') : String(i + 1).padStart(2, '0')}</span><span class="track-thumb">${track.artworkUrl ? `<img src="${track.artworkUrl}" alt="" />` : icon('music')}</span><span class="track-info"><b>${escapeHtml(track.title)}</b><small>${escapeHtml(track.artist)}</small></span><span class="track-album">${escapeHtml(track.album || 'Trên máy Mac')}</span><span class="track-duration">${time(track.duration)}</span><button class="track-enqueue" data-enqueue="${i}" title="Thêm vào hàng đợi" aria-label="Thêm ${escapeHtml(track.title)} vào hàng đợi">${icon('queue', 'icon icon-small')}</button><button class="track-playlist" data-playlist-add="${i}" title="Thêm vào playlist" aria-label="Thêm ${escapeHtml(track.title)} vào playlist">${icon('plus', 'icon icon-small')}</button><button class="track-remove" data-remove="${i}" title="${playlist ? 'Xóa khỏi playlist' : 'Xóa khỏi thư viện'}" aria-label="${playlist ? 'Xóa khỏi playlist' : 'Xóa khỏi thư viện'}: ${escapeHtml(track.title)}">${icon('close', 'icon icon-small')}</button></div>`).join('');
   list.querySelectorAll('.track-row').forEach(row => {
     const playRow = () => {
       playbackContext = visibleTracks.map(({ track }) => track.id);
       play(Number(row.dataset.index));
     };
     row.addEventListener('click', event => { if (!event.target.closest('.track-remove,.track-enqueue,.track-playlist')) playRow(); });
-    row.addEventListener('keydown', event => { if (event.target === row && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); playRow(); } });
+    row.addEventListener('keydown', event => {
+      if (event.target !== row) return;
+      if (event.altKey && playlist && ['ArrowUp', 'ArrowDown'].includes(event.key)) {
+        event.preventDefault();
+        movePlaylistTrack(playlist.id, row.dataset.trackId, event.key === 'ArrowUp' ? -1 : 1);
+      } else if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); playRow(); }
+    });
+    if (playlist) {
+      row.addEventListener('dragstart', event => {
+        event.dataTransfer.effectAllowed = 'move';
+        event.dataTransfer.setData('text/plain', row.dataset.trackId);
+        row.classList.add('is-dragging');
+      });
+      row.addEventListener('dragend', () => row.classList.remove('is-dragging'));
+      row.addEventListener('dragover', event => { event.preventDefault(); event.dataTransfer.dropEffect = 'move'; row.classList.add('drop-target'); });
+      row.addEventListener('dragleave', () => row.classList.remove('drop-target'));
+      row.addEventListener('drop', event => {
+        event.preventDefault();
+        row.classList.remove('drop-target');
+        const movingId = event.dataTransfer.getData('text/plain');
+        const after = event.clientY > row.getBoundingClientRect().top + row.offsetHeight / 2;
+        reorderPlaylist(playlist.id, movingId, row.dataset.trackId, after);
+      });
+    }
   });
   list.querySelectorAll('.track-remove').forEach(button => button.addEventListener('click', event => {
     event.stopPropagation();
@@ -379,6 +402,32 @@ async function removeFromPlaylist(playlistId, trackId) {
   const playlist = playlists.find(item => item.id === playlistId);
   if (!playlist) return;
   playlist.trackIds = playlist.trackIds.filter(id => id !== trackId);
+  await savePlaylist(playlist);
+  renderTracks();
+}
+
+async function movePlaylistTrack(playlistId, trackId, offset) {
+  const playlist = playlists.find(item => item.id === playlistId);
+  if (!playlist) return;
+  const from = playlist.trackIds.indexOf(trackId);
+  const to = Math.max(0, Math.min(playlist.trackIds.length - 1, from + offset));
+  if (from < 0 || from === to) return;
+  playlist.trackIds.splice(to, 0, playlist.trackIds.splice(from, 1)[0]);
+  await savePlaylist(playlist);
+  renderTracks();
+  document.querySelector(`[data-track-id="${CSS.escape(trackId)}"]`)?.focus();
+}
+
+async function reorderPlaylist(playlistId, movingId, targetId, after) {
+  if (!movingId || movingId === targetId) return;
+  const playlist = playlists.find(item => item.id === playlistId);
+  if (!playlist) return;
+  const from = playlist.trackIds.indexOf(movingId);
+  const target = playlist.trackIds.indexOf(targetId);
+  if (from < 0 || target < 0) return;
+  playlist.trackIds.splice(from, 1);
+  const targetAfterRemoval = playlist.trackIds.indexOf(targetId);
+  playlist.trackIds.splice(targetAfterRemoval + (after ? 1 : 0), 0, movingId);
   await savePlaylist(playlist);
   renderTracks();
 }
