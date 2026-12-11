@@ -9,7 +9,10 @@ let current = -1;
 let repeat = false;
 let shuffle = false;
 let activeCollection = 'all';
+let sortMode = 'recent';
 let databasePromise;
+
+try { sortMode = localStorage.getItem('sonora-track-sort') || sortMode; } catch {}
 
 const time = (seconds) => {
   if (!Number.isFinite(seconds)) return '0:00';
@@ -138,11 +141,23 @@ function renderTracks() {
       if (playlist) return playlist.trackIds.includes(track.id);
       return true;
     });
+  if (!playlist) {
+    const compareText = (a, b) => String(a ?? '').localeCompare(String(b ?? ''), 'vi', { sensitivity: 'base', numeric: true });
+    visibleTracks.sort((a, b) => {
+      if (sortMode === 'title') return compareText(a.track.title, b.track.title);
+      if (sortMode === 'artist') return compareText(a.track.artist, b.track.artist) || compareText(a.track.title, b.track.title);
+      if (sortMode === 'album') return compareText(a.track.album, b.track.album) || compareText(a.track.title, b.track.title);
+      if (sortMode === 'duration') return (a.track.duration || 0) - (b.track.duration || 0);
+      return (b.track.addedAt || 0) - (a.track.addedAt || 0);
+    });
+  }
   document.querySelector('#favorites-count').textContent = tracks.filter(track => track.favorite).length;
   document.querySelector('#track-heading').textContent = playlist?.name ?? (activeCollection === 'favorites' ? 'Yêu thích' : 'Nghe gần đây');
   document.querySelector('#track-subtitle').textContent = playlist ? `${playlist.trackIds.length} bài trong playlist` : activeCollection === 'favorites' ? 'Những bài hát bạn đã lưu' : 'Tiếp tục nơi bạn vừa dừng lại';
   document.querySelector('#open-library').onclick = () => setCollection('all');
   document.querySelector('#open-library').hidden = activeCollection === 'all';
+  document.querySelector('#sort-control').hidden = Boolean(playlist);
+  document.querySelector('#sort-tracks').value = sortMode;
   renderPlaylistList();
   if (playlist && !visibleTracks.length) {
     list.innerHTML = `<div class="empty-state"><div class="empty-note">${icon('music')}</div><div><b>Playlist này chưa có bài hát</b><p>Chọn một bài trong thư viện rồi dùng nút danh sách phát để thêm vào đây.</p></div><button id="empty-add-current" class="mini-import" ${current < 0 ? 'disabled' : ''}>Thêm bài đang phát ${icon('plus', 'icon icon-small')}</button></div>`;
@@ -409,6 +424,11 @@ document.querySelector('#playlist-menu-toggle').addEventListener('click', () => 
   renderPlaylistMenu(menu.hidden);
 });
 document.querySelector('#open-library').addEventListener('click', () => setCollection('all'));
+document.querySelector('#sort-tracks').addEventListener('change', event => {
+  sortMode = event.currentTarget.value;
+  try { localStorage.setItem('sonora-track-sort', sortMode); } catch {}
+  renderTracks();
+});
 document.addEventListener('click', event => {
   if (!event.target.closest('.player-right')) document.querySelector('#playlist-menu').hidden = true;
 });
