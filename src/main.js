@@ -14,8 +14,13 @@ let sortMode = 'recent';
 let searchQuery = '';
 let menuTrackIndex = -1;
 let databasePromise;
+let lastPositionWrite = 0;
 
-try { sortMode = localStorage.getItem('sonora-track-sort') || sortMode; } catch {}
+try {
+  sortMode = localStorage.getItem('sonora-track-sort') || sortMode;
+  repeat = localStorage.getItem('sonora-repeat') === 'true';
+  shuffle = localStorage.getItem('sonora-shuffle') === 'true';
+} catch {}
 
 const time = (seconds) => {
   if (!Number.isFinite(seconds)) return '0:00';
@@ -105,11 +110,45 @@ async function restoreLibrary() {
     });
     savedPlaylists.sort((a, b) => a.createdAt - b.createdAt);
     playlists.push(...savedPlaylists);
+    restoreLastSession();
     renderPlaylistList();
     renderTracks();
   } catch (error) {
     console.error('Không thể khôi phục thư viện Sonora:', error);
   }
+}
+
+function restoreLastSession() {
+  let lastTrackId;
+  let position = 0;
+  try {
+    lastTrackId = localStorage.getItem('sonora-last-track');
+    position = Number(localStorage.getItem('sonora-last-position')) || 0;
+  } catch { return; }
+  const index = tracks.findIndex(track => track.id === lastTrackId);
+  if (index < 0) return;
+  current = index;
+  const track = tracks[index];
+  document.querySelector('#now-title').textContent = track.title;
+  document.querySelector('#now-artist').textContent = track.artist;
+  updatePlayerArtwork();
+  updateFavoriteButton();
+  const playButton = document.querySelector('#play-toggle');
+  playButton.innerHTML = icon('play', 'icon icon-small');
+  playButton.title = 'Tiếp tục phát';
+  audio.src = track.url;
+  audio.addEventListener('loadedmetadata', () => {
+    if (tracks[current] !== track) return;
+    audio.currentTime = Math.min(position, Math.max(0, audio.duration - 1));
+  }, { once: true });
+}
+
+function savePlaybackPosition() {
+  if (current < 0) return;
+  try {
+    localStorage.setItem('sonora-last-track', tracks[current].id);
+    localStorage.setItem('sonora-last-position', String(Math.floor(audio.currentTime || 0)));
+  } catch {}
 }
 
 function selectedPlaylist() {
@@ -227,6 +266,10 @@ function play(index) {
   if (!tracks.length) { picker.click(); return; }
   current = (index + tracks.length) % tracks.length;
   const track = tracks[current];
+  try {
+    localStorage.setItem('sonora-last-track', track.id);
+    localStorage.setItem('sonora-last-position', '0');
+  } catch {}
   audio.src = track.url;
   audio.play().catch(error => console.warn('Không phát được tệp âm thanh:', error));
   document.querySelector('#now-title').textContent = track.title;
@@ -459,6 +502,7 @@ async function removeTrack(index) {
     audio.pause();
     audio.removeAttribute('src');
     current = -1;
+    try { localStorage.removeItem('sonora-last-track'); localStorage.removeItem('sonora-last-position'); } catch {}
     document.querySelector('#now-title').textContent = 'Chưa phát nhạc';
     document.querySelector('#now-artist').textContent = 'Thêm tệp nhạc của bạn';
     updatePlayerArtwork();
@@ -535,21 +579,56 @@ document.querySelector('#previous').addEventListener('click', () => current >= 0
 document.querySelector('#next').addEventListener('click', nextTrack);
 document.querySelector('#shuffle-toggle').addEventListener('click', event => {
   shuffle = !shuffle;
+  try { localStorage.setItem('sonora-shuffle', String(shuffle)); } catch {}
   event.currentTarget.classList.toggle('is-active', shuffle);
   event.currentTarget.title = shuffle ? 'Tắt phát ngẫu nhiên' : 'Phát ngẫu nhiên';
   event.currentTarget.setAttribute('aria-label', shuffle ? 'Tắt phát ngẫu nhiên' : 'Bật phát ngẫu nhiên');
 });
 document.querySelector('#favorite-toggle').addEventListener('click', toggleFavorite);
-document.querySelector('#repeat').addEventListener('click', (event) => { repeat = !repeat; event.currentTarget.style.color = repeat ? '#c7e58b' : ''; audio.loop = repeat; });
-document.querySelector('#volume').addEventListener('input', event => { audio.volume = Number(event.target.value) / 100; });
-audio.volume = Number(document.querySelector('#volume').value) / 100;
-document.querySelector('#seek').addEventListener('input', event => { if (audio.duration) audio.currentTime = audio.duration * Number(event.target.value) / 100; updateSeekProgress(); });
-audio.addEventListener('timeupdate', () => { document.querySelector('#elapsed').textContent = time(audio.currentTime); document.querySelector('#seek').value = audio.duration ? (audio.currentTime / audio.duration) * 100 : 0; updateSeekProgress(); });
+document.querySelector('#repeat').addEventListener('click', event => {
+  repeat = !repeat;
+  try { localStorage.setItem('sonora-repeat', String(repeat)); } catch {}
+  event.currentTarget.classList.toggle('is-active', repeat);
+  event.currentTarget.title = repeat ? 'Tắt lặp lại' : 'Lặp lại';
+  audio.loop = repeat;
+});
+const volumeControl = document.querySelector('#volume');
+try {
+  const savedVolume = Number(localStorage.getItem('sonora-volume'));
+  if (localStorage.getItem('sonora-volume') !== null && Number.isFinite(savedVolume)) volumeControl.value = String(Math.max(0, Math.min(100, savedVolume)));
+} catch {}
+document.querySelector('#shuffle-toggle').classList.toggle('is-active', shuffle);
+document.querySelector('#shuffle-toggle').title = shuffle ? 'Tắt phát ngẫu nhiên' : 'Phát ngẫu nhiên';
+document.querySelector('#shuffle-toggle').setAttribute('aria-label', shuffle ? 'Tắt phát ngẫu nhiên' : 'Bật phát ngẫu nhiên');
+document.querySelector('#repeat').classList.toggle('is-active', repeat);
+document.querySelector('#repeat').title = repeat ? 'Tắt lặp lại' : 'Lặp lại';
+audio.loop = repeat;
+volumeControl.addEventListener('input', event => {
+  audio.volume = Number(event.target.value) / 100;
+  try { localStorage.setItem('sonora-volume', event.target.value); } catch {}
+});
+audio.volume = Number(volumeControl.value) / 100;
+document.querySelector('#seek').addEventListener('input', event => {
+  if (audio.duration) audio.currentTime = audio.duration * Number(event.target.value) / 100;
+  updateSeekProgress();
+  savePlaybackPosition();
+});
+audio.addEventListener('timeupdate', () => {
+  document.querySelector('#elapsed').textContent = time(audio.currentTime);
+  document.querySelector('#seek').value = audio.duration ? (audio.currentTime / audio.duration) * 100 : 0;
+  updateSeekProgress();
+  if (Date.now() - lastPositionWrite > 2500) { lastPositionWrite = Date.now(); savePlaybackPosition(); }
+});
+audio.addEventListener('pause', savePlaybackPosition);
+window.addEventListener('pagehide', savePlaybackPosition);
 audio.addEventListener('loadedmetadata', () => { document.querySelector('#duration').textContent = time(audio.duration); updateSeekProgress(); });
 audio.addEventListener('ended', () => {
   if (repeat || current < 0) return;
   if (queue.length || shuffle || current < tracks.length - 1) nextTrack();
-  else document.querySelector('#play-toggle').innerHTML = icon('play', 'icon icon-small');
+  else {
+    document.querySelector('#play-toggle').innerHTML = icon('play', 'icon icon-small');
+    try { localStorage.setItem('sonora-last-position', '0'); } catch {}
+  }
 });
 document.querySelector('#search').addEventListener('input', event => {
   searchQuery = normalizeSearch(event.target.value);
