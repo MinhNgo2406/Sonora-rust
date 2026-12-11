@@ -203,7 +203,8 @@ function renderTracks() {
       if (sortMode === 'artist') return compareText(a.track.artist, b.track.artist) || compareText(a.track.title, b.track.title);
       if (sortMode === 'album') return compareText(a.track.album, b.track.album) || compareText(a.track.title, b.track.title);
       if (sortMode === 'duration') return (a.track.duration || 0) - (b.track.duration || 0);
-      return (b.track.addedAt || 0) - (a.track.addedAt || 0);
+      if (sortMode === 'added') return (b.track.addedAt || 0) - (a.track.addedAt || 0);
+      return (b.track.lastPlayedAt || b.track.addedAt || 0) - (a.track.lastPlayedAt || a.track.addedAt || 0);
     });
   }
   document.querySelector('#favorites-count').textContent = tracks.filter(track => track.favorite).length;
@@ -304,6 +305,8 @@ function play(index, { fromQueue = false } = {}) {
   if (!tracks.length) { picker.click(); return; }
   current = (index + tracks.length) % tracks.length;
   const track = tracks[current];
+  track.lastPlayedAt = Date.now();
+  saveTrack(track).catch(error => console.warn('Không lưu được lịch sử phát:', error));
   if (queue.length && !fromQueue) queueResumeTrackId = track.id;
   try {
     localStorage.setItem('sonora-last-track', track.id);
