@@ -11,6 +11,7 @@ let repeat = false;
 let shuffle = false;
 let activeCollection = 'all';
 let sortMode = 'recent';
+let searchQuery = '';
 let databasePromise;
 
 try { sortMode = localStorage.getItem('sonora-track-sort') || sortMode; } catch {}
@@ -141,7 +142,8 @@ function renderTracks() {
       if (activeCollection === 'favorites') return track.favorite;
       if (playlist) return playlist.trackIds.includes(track.id);
       return true;
-    });
+    })
+    .filter(({ track }) => !searchQuery || normalizeSearch(`${track.title} ${track.artist} ${track.album}`).includes(searchQuery));
   if (!playlist) {
     const compareText = (a, b) => String(a ?? '').localeCompare(String(b ?? ''), 'vi', { sensitivity: 'base', numeric: true });
     visibleTracks.sort((a, b) => {
@@ -160,6 +162,11 @@ function renderTracks() {
   document.querySelector('#sort-control').hidden = Boolean(playlist);
   document.querySelector('#sort-tracks').value = sortMode;
   renderPlaylistList();
+  if (searchQuery && !visibleTracks.length) {
+    list.innerHTML = `<div class="empty-state search-empty"><div class="empty-note">${icon('search')}</div><div><b>Không tìm thấy bài hát phù hợp</b><p>Thử tên bài, nghệ sĩ hoặc album khác.</p></div><button id="clear-search" class="mini-import">Xóa tìm kiếm ${icon('close', 'icon icon-small')}</button></div>`;
+    document.querySelector('#clear-search').onclick = clearSearch;
+    return;
+  }
   if (playlist && !visibleTracks.length) {
     list.innerHTML = `<div class="empty-state"><div class="empty-note">${icon('music')}</div><div><b>Playlist này chưa có bài hát</b><p>Chọn một bài trong thư viện rồi dùng nút danh sách phát để thêm vào đây.</p></div><button id="empty-add-current" class="mini-import" ${current < 0 ? 'disabled' : ''}>Thêm bài đang phát ${icon('plus', 'icon icon-small')}</button></div>`;
     document.querySelector('#empty-add-current').onclick = () => renderPlaylistMenu(true);
@@ -194,6 +201,16 @@ function renderTracks() {
 
 function escapeHtml(value) {
   return value.replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
+}
+
+function normalizeSearch(value) {
+  return String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('vi').trim();
+}
+
+function clearSearch() {
+  searchQuery = '';
+  document.querySelector('#search').value = '';
+  renderTracks();
 }
 
 function icon(name, className = 'icon') {
@@ -526,8 +543,8 @@ audio.addEventListener('ended', () => {
   else document.querySelector('#play-toggle').innerHTML = icon('play', 'icon icon-small');
 });
 document.querySelector('#search').addEventListener('input', event => {
-  const query = event.target.value.trim().toLocaleLowerCase('vi');
-  document.querySelectorAll('.track-row').forEach(row => { row.hidden = !row.textContent.toLocaleLowerCase('vi').includes(query); });
+  searchQuery = normalizeSearch(event.target.value);
+  renderTracks();
 });
 document.querySelectorAll('.nav-item').forEach(item => item.addEventListener('click', () => {
   if (item.dataset.view === 'library' || item.dataset.view === 'favorites') setCollection(item.dataset.view === 'library' ? 'all' : 'favorites');
@@ -545,6 +562,22 @@ document.querySelectorAll('.nav-item').forEach(item => item.addEventListener('cl
 document.querySelectorAll('.mood-card').forEach(card => card.addEventListener('click', () => { document.querySelector('.hero-tag').innerHTML = '<span class="pulse"></span> TUYỂN TẬP DÀNH CHO BẠN'; document.querySelector('.hero h2').innerHTML = `${card.querySelector('b').textContent}<br /><em>theo nhịp riêng.</em>`; }));
 document.querySelector('#play-featured').addEventListener('click', () => tracks.length ? play(0) : picker.click());
 document.querySelector('#search').addEventListener('keydown', event => { if (event.key === 'Escape') { event.currentTarget.value = ''; event.currentTarget.dispatchEvent(new Event('input')); } });
-window.addEventListener('keydown', event => { if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); document.querySelector('#search').focus(); } });
+window.addEventListener('keydown', event => {
+  const target = event.target;
+  const interactiveTarget = target instanceof HTMLElement && (target.isContentEditable || target.closest('button,a,[role="button"],input,textarea,select,[contenteditable="true"]'));
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+    event.preventDefault();
+    document.querySelector('#search').focus();
+    return;
+  }
+  if (interactiveTarget || document.querySelector('#playlist-dialog').open || event.metaKey || event.ctrlKey || event.altKey) return;
+  if (event.code === 'Space') {
+    event.preventDefault();
+    document.querySelector('#play-toggle').click();
+  } else if (event.key.toLowerCase() === 'n') nextTrack();
+  else if (event.key.toLowerCase() === 'p' && current >= 0) play(current - 1);
+  else if (event.key === 'ArrowRight' && current >= 0 && audio.duration) audio.currentTime = Math.min(audio.duration, audio.currentTime + 5);
+  else if (event.key === 'ArrowLeft' && current >= 0 && audio.duration) audio.currentTime = Math.max(0, audio.currentTime - 5);
+});
 renderTracks();
 restoreLibrary();
