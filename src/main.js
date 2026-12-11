@@ -350,14 +350,32 @@ function play(index, { fromQueue = false } = {}) {
     localStorage.setItem('sonora-last-position', '0');
   } catch {}
   audio.src = track.url;
-  audio.play().catch(error => console.warn('Không phát được tệp âm thanh:', error));
+  startPlayback(track);
   document.querySelector('#now-title').textContent = track.title;
   document.querySelector('#now-artist').textContent = track.artist;
   updatePlayerArtwork();
   updateFavoriteButton();
-  document.querySelector('#play-toggle').innerHTML = icon('pause', 'icon icon-small');
-  document.querySelector('#play-toggle').title = 'Tạm dừng';
   renderTracks();
+}
+
+function setPlaybackButton(playing) {
+  const button = document.querySelector('#play-toggle');
+  button.innerHTML = icon(playing ? 'pause' : 'play', 'icon icon-small');
+  button.title = playing ? 'Tạm dừng' : 'Phát';
+  button.setAttribute('aria-label', button.title);
+}
+
+function startPlayback(track = tracks[current]) {
+  if (!track) return;
+  audio.play().then(() => {
+    if (tracks[current] === track) setPlaybackButton(true);
+  }).catch(error => {
+    console.warn('Không phát được tệp âm thanh:', error);
+    if (tracks[current] === track) {
+      setPlaybackButton(false);
+      showToast(`Không thể phát “${track.title}”. Hãy kiểm tra định dạng hoặc tệp nhạc.`);
+    }
+  });
 }
 
 function updatePlayerArtwork() {
@@ -541,7 +559,7 @@ function nextTrack({ ended = false } = {}) {
     }
     if (ended && position === contextTracks.length - 1) {
       if (repeatMode === 'all') { play(contextTracks[0]); return; }
-      document.querySelector('#play-toggle').innerHTML = icon('play', 'icon icon-small');
+      setPlaybackButton(false);
       try { localStorage.setItem('sonora-last-position', '0'); } catch {}
       return;
     }
@@ -555,7 +573,7 @@ function nextTrack({ ended = false } = {}) {
   }
   if (ended && current >= tracks.length - 1) {
     if (repeatMode === 'all') { play(0); return; }
-    document.querySelector('#play-toggle').innerHTML = icon('play', 'icon icon-small');
+    setPlaybackButton(false);
     try { localStorage.setItem('sonora-last-position', '0'); } catch {}
     return;
   }
@@ -689,7 +707,7 @@ async function removeTrack(index) {
     document.querySelector('#now-artist').textContent = 'Thêm tệp nhạc của bạn';
     updatePlayerArtwork();
     updateFavoriteButton();
-    document.querySelector('#play-toggle').innerHTML = icon('play', 'icon icon-small');
+    setPlaybackButton(false);
     document.querySelector('#elapsed').textContent = '0:00';
     document.querySelector('#duration').textContent = '0:00';
     document.querySelector('#seek').value = 0;
@@ -749,8 +767,8 @@ picker.addEventListener('change', async () => {
 
 document.querySelector('#play-toggle').addEventListener('click', () => {
   if (current < 0) return picker.click();
-  if (audio.paused) { audio.play(); document.querySelector('#play-toggle').innerHTML = icon('pause', 'icon icon-small'); }
-  else { audio.pause(); document.querySelector('#play-toggle').innerHTML = icon('play', 'icon icon-small'); }
+  if (audio.paused) startPlayback();
+  else { audio.pause(); setPlaybackButton(false); }
 });
 document.querySelector('#previous').addEventListener('click', previousTrack);
 document.querySelector('#next').addEventListener('click', nextTrack);
