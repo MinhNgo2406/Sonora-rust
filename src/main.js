@@ -18,6 +18,7 @@ let menuTrackIndex = -1;
 let databasePromise;
 let lastPositionWrite = 0;
 let toastTimer;
+let lastNonZeroVolume = 75;
 
 try {
   sortMode = localStorage.getItem('sonora-track-sort') || sortMode;
@@ -35,6 +36,16 @@ function updateSeekProgress() {
   const seek = document.querySelector('#seek');
   const progress = audio.duration ? (audio.currentTime / audio.duration) * 100 : 0;
   seek.style.setProperty('--progress', `${progress}%`);
+}
+
+function updateMuteButton() {
+  const button = document.querySelector('#mute-toggle');
+  const muted = audio.muted || audio.volume === 0;
+  const label = muted ? 'Bật tiếng' : 'Tắt tiếng';
+  button.innerHTML = icon(muted ? 'volume-muted' : 'volume');
+  button.title = label;
+  button.setAttribute('aria-label', label);
+  button.classList.toggle('is-muted', muted);
 }
 
 function database() {
@@ -738,6 +749,8 @@ const volumeControl = document.querySelector('#volume');
 try {
   const savedVolume = Number(localStorage.getItem('sonora-volume'));
   if (localStorage.getItem('sonora-volume') !== null && Number.isFinite(savedVolume)) volumeControl.value = String(Math.max(0, Math.min(100, savedVolume)));
+  const savedLastVolume = Number(localStorage.getItem('sonora-last-volume'));
+  if (savedLastVolume > 0 && Number.isFinite(savedLastVolume)) lastNonZeroVolume = Math.min(100, savedLastVolume);
 } catch {}
 document.querySelector('#shuffle-toggle').classList.toggle('is-active', shuffle);
 document.querySelector('#shuffle-toggle').title = shuffle ? 'Tắt phát ngẫu nhiên' : 'Phát ngẫu nhiên';
@@ -745,9 +758,31 @@ document.querySelector('#shuffle-toggle').setAttribute('aria-label', shuffle ? '
 updateRepeatButton();
 volumeControl.addEventListener('input', event => {
   audio.volume = Number(event.target.value) / 100;
-  try { localStorage.setItem('sonora-volume', event.target.value); } catch {}
+  if (audio.volume > 0) audio.muted = false;
+  try {
+    localStorage.setItem('sonora-volume', event.target.value);
+    localStorage.setItem('sonora-muted', String(audio.muted));
+    if (audio.volume > 0) {
+      lastNonZeroVolume = Number(event.target.value);
+      localStorage.setItem('sonora-last-volume', event.target.value);
+    }
+  } catch {}
+  updateMuteButton();
 });
 audio.volume = Number(volumeControl.value) / 100;
+try { audio.muted = localStorage.getItem('sonora-muted') === 'true'; } catch {}
+updateMuteButton();
+document.querySelector('#mute-toggle').addEventListener('click', () => {
+  if (audio.muted || audio.volume === 0) {
+    audio.muted = false;
+    if (audio.volume === 0) {
+      volumeControl.value = String(lastNonZeroVolume);
+      audio.volume = lastNonZeroVolume / 100;
+    }
+  } else audio.muted = true;
+  try { localStorage.setItem('sonora-muted', String(audio.muted)); } catch {}
+  updateMuteButton();
+});
 document.querySelector('#seek').addEventListener('input', event => {
   if (audio.duration) audio.currentTime = audio.duration * Number(event.target.value) / 100;
   updateSeekProgress();
@@ -800,6 +835,7 @@ window.addEventListener('keydown', event => {
     document.querySelector('#play-toggle').click();
   } else if (event.key.toLowerCase() === 'n') nextTrack();
   else if (event.key.toLowerCase() === 'p') previousTrack();
+  else if (event.key.toLowerCase() === 'm') document.querySelector('#mute-toggle').click();
   else if (event.key === 'ArrowRight' && current >= 0 && audio.duration) audio.currentTime = Math.min(audio.duration, audio.currentTime + 5);
   else if (event.key === 'ArrowLeft' && current >= 0 && audio.duration) audio.currentTime = Math.max(0, audio.currentTime - 5);
 });
