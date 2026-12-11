@@ -6,6 +6,10 @@ const picker = document.querySelector('#file-picker');
 const tracks = [];
 const playlists = [];
 const queue = [];
+try {
+  const savedQueue = JSON.parse(localStorage.getItem('sonora-queue') || '[]');
+  if (Array.isArray(savedQueue)) queue.push(...savedQueue.filter(id => typeof id === 'string'));
+} catch {}
 let current = -1;
 let playbackContext = null;
 let queueResumeTrackId = null;
@@ -123,9 +127,12 @@ async function restoreLibrary() {
       url: URL.createObjectURL(record.blob),
       artworkUrl: record.artwork ? URL.createObjectURL(record.artwork) : null
     });
+    const availableTrackIds = new Set(tracks.map(track => track.id));
+    queue.splice(0, queue.length, ...queue.filter(id => availableTrackIds.has(id)));
     savedPlaylists.sort((a, b) => a.createdAt - b.createdAt);
     playlists.push(...savedPlaylists);
     restoreLastSession();
+    renderQueue();
     renderPlaylistList();
     renderTracks();
   } catch (error) {
@@ -574,6 +581,7 @@ function addToQueue(trackIndex) {
 function renderQueue() {
   const panel = document.querySelector('#queue-panel');
   const items = document.querySelector('#queue-items');
+  try { localStorage.setItem('sonora-queue', JSON.stringify(queue)); } catch {}
   document.querySelector('#queue-count').textContent = queue.length;
   if (!queue.length) {
     items.innerHTML = '<p class="playlist-menu-hint">Hàng đợi đang trống. Dùng biểu tượng hàng đợi cạnh mỗi bài hát để thêm nhạc.</p>';
