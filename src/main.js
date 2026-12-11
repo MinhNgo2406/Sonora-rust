@@ -17,6 +17,7 @@ let searchQuery = '';
 let menuTrackIndex = -1;
 let databasePromise;
 let lastPositionWrite = 0;
+let toastTimer;
 
 try {
   sortMode = localStorage.getItem('sonora-track-sort') || sortMode;
@@ -301,6 +302,19 @@ function icon(name, className = 'icon') {
   return `<svg class="${className}" aria-hidden="true"><use href="#icon-${name}" /></svg>`;
 }
 
+function showToast(message) {
+  const toast = document.querySelector('#toast');
+  toast.textContent = message;
+  toast.hidden = false;
+  toast.classList.remove('toast-visible');
+  requestAnimationFrame(() => toast.classList.add('toast-visible'));
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    toast.classList.remove('toast-visible');
+    setTimeout(() => { toast.hidden = true; }, 220);
+  }, 2800);
+}
+
 function play(index, { fromQueue = false } = {}) {
   if (!tracks.length) { picker.click(); return; }
   current = (index + tracks.length) % tracks.length;
@@ -560,10 +574,13 @@ function renderQueue() {
 
 async function importFiles(files) {
   let firstNewTrack = -1;
+  let addedCount = 0;
+  let duplicateCount = 0;
+  let unsupportedCount = 0;
   for (const file of files) {
-    if (!file.type.startsWith('audio/') && !/\.(mp3|m4a|wav|flac|aac|ogg)$/i.test(file.name)) continue;
+    if (!file.type.startsWith('audio/') && !/\.(mp3|m4a|wav|flac|aac|ogg)$/i.test(file.name)) { unsupportedCount += 1; continue; }
     const id = `${file.name}:${file.size}:${file.lastModified}`;
-    if (tracks.some(track => track.id === id)) continue;
+    if (tracks.some(track => track.id === id)) { duplicateCount += 1; continue; }
     const track = {
       id,
       title: file.name.replace(/\.[^.]+$/, ''),
@@ -578,6 +595,7 @@ async function importFiles(files) {
       addedAt: Date.now()
     };
     tracks.push(track);
+    addedCount += 1;
     if (firstNewTrack < 0) firstNewTrack = tracks.length - 1;
     try { await saveTrack(track); }
     catch (error) { console.error('Không lưu được tệp vào thư viện:', error); }
@@ -593,6 +611,17 @@ async function importFiles(files) {
   }
   if (tracks.length && current < 0 && firstNewTrack >= 0) play(firstNewTrack);
   renderTracks();
+  if (addedCount) {
+    const summary = [`Đã thêm ${addedCount} ${addedCount === 1 ? 'bài hát' : 'bài hát'}`];
+    if (duplicateCount) summary.push(`${duplicateCount} tệp trùng đã bỏ qua`);
+    if (unsupportedCount) summary.push(`${unsupportedCount} tệp không hỗ trợ đã bỏ qua`);
+    showToast(summary.join(' · '));
+  } else if (duplicateCount || unsupportedCount) {
+    const summary = [];
+    if (duplicateCount) summary.push(`${duplicateCount} tệp đã có trong thư viện`);
+    if (unsupportedCount) summary.push(`${unsupportedCount} tệp không hỗ trợ`);
+    showToast(summary.join(' · '));
+  }
 }
 
 async function removeTrack(index) {
