@@ -11,7 +11,7 @@ Sonora là ứng dụng nghe nhạc macOS đầu tiên của Minh, viết phần
 - Hàng đợi phát tạm thời: thêm bài từ thư viện, xem thứ tự, phát ngay một bài, xóa từng bài hoặc xóa toàn bộ.
 - Thư viện được lưu cục bộ giữa các lần mở app; có thể xóa bài khỏi thư viện.
 - Đánh dấu bài yêu thích; mục Yêu thích hiển thị các bài đã lưu và giữ trạng thái sau khi mở lại.
-- Tạo playlist cục bộ, thêm bài đang phát, mở và xóa playlist; danh sách playlist được lưu trên thiết bị.
+- Tạo playlist cục bộ, thêm bài đang phát hoặc thêm trực tiếp bài bất kỳ từ thư viện, mở và xóa playlist; danh sách playlist được lưu trên thiết bị.
 - Phát ngẫu nhiên qua nút trộn bài.
 - Tìm theo tên bài, nghệ sĩ hoặc album; tìm kiếm không phân biệt dấu tiếng Việt.
 - Phím tắt: `⌘ K` để tìm, `Space` phát/tạm dừng, `N` bài tiếp, `P` bài trước, phím mũi tên trái/phải tua 5 giây.
