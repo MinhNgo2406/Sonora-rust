@@ -247,13 +247,13 @@ function renderTracks() {
     document.querySelector('#empty-import').onclick = () => picker.click();
     return;
   }
-  list.innerHTML = visibleTracks.map(({ track, index: i }) => `<div class="track-row${playlist ? ' playlist-track-row' : ''}" data-index="${i}" data-track-id="${escapeHtml(track.id)}" role="button" tabindex="0" draggable="${Boolean(playlist)}"><span class="track-number">${i === current ? icon('music', 'icon icon-small') : String(i + 1).padStart(2, '0')}</span><span class="track-thumb">${track.artworkUrl ? `<img src="${track.artworkUrl}" alt="" />` : icon('music')}</span><span class="track-info"><b>${escapeHtml(track.title)}</b><small>${escapeHtml(track.artist)}</small></span><span class="track-album">${escapeHtml(track.album || 'Trên máy Mac')}</span><span class="track-duration">${time(track.duration)}</span><button class="track-enqueue" data-enqueue="${i}" title="Thêm vào hàng đợi" aria-label="Thêm ${escapeHtml(track.title)} vào hàng đợi">${icon('queue', 'icon icon-small')}</button><button class="track-playlist" data-playlist-add="${i}" title="Thêm vào playlist" aria-label="Thêm ${escapeHtml(track.title)} vào playlist">${icon('plus', 'icon icon-small')}</button><button class="track-remove" data-remove="${i}" title="${playlist ? 'Xóa khỏi playlist' : 'Xóa khỏi thư viện'}" aria-label="${playlist ? 'Xóa khỏi playlist' : 'Xóa khỏi thư viện'}: ${escapeHtml(track.title)}">${icon('close', 'icon icon-small')}</button></div>`).join('');
+  list.innerHTML = visibleTracks.map(({ track, index: i }) => `<div class="track-row${playlist ? ' playlist-track-row' : ''}" data-index="${i}" data-track-id="${escapeHtml(track.id)}" role="button" tabindex="0" draggable="${Boolean(playlist)}"><span class="track-number">${i === current ? icon('music', 'icon icon-small') : String(i + 1).padStart(2, '0')}</span><span class="track-thumb">${track.artworkUrl ? `<img src="${track.artworkUrl}" alt="" />` : icon('music')}</span><span class="track-info"><b>${escapeHtml(track.title)}</b><small>${escapeHtml(track.artist)}</small></span><span class="track-album">${escapeHtml(track.album || 'Trên máy Mac')}</span><span class="track-duration">${time(track.duration)}</span><button class="track-favorite${track.favorite ? ' is-favorite' : ''}" data-favorite-track="${i}" title="${track.favorite ? 'Bỏ yêu thích' : 'Thêm vào yêu thích'}" aria-label="${track.favorite ? 'Bỏ yêu thích' : 'Thêm vào yêu thích'}: ${escapeHtml(track.title)}">${icon('heart', 'icon icon-small')}</button><button class="track-enqueue" data-enqueue="${i}" title="Thêm vào hàng đợi" aria-label="Thêm ${escapeHtml(track.title)} vào hàng đợi">${icon('queue', 'icon icon-small')}</button><button class="track-playlist" data-playlist-add="${i}" title="Thêm vào playlist" aria-label="Thêm ${escapeHtml(track.title)} vào playlist">${icon('plus', 'icon icon-small')}</button><button class="track-remove" data-remove="${i}" title="${playlist ? 'Xóa khỏi playlist' : 'Xóa khỏi thư viện'}" aria-label="${playlist ? 'Xóa khỏi playlist' : 'Xóa khỏi thư viện'}: ${escapeHtml(track.title)}">${icon('close', 'icon icon-small')}</button></div>`).join('');
   list.querySelectorAll('.track-row').forEach(row => {
     const playRow = () => {
       playbackContext = visibleTracks.map(({ track }) => track.id);
       play(Number(row.dataset.index));
     };
-    row.addEventListener('click', event => { if (!event.target.closest('.track-remove,.track-enqueue,.track-playlist')) playRow(); });
+    row.addEventListener('click', event => { if (!event.target.closest('.track-remove,.track-enqueue,.track-playlist,.track-favorite')) playRow(); });
     row.addEventListener('keydown', event => {
       if (event.target !== row) return;
       if (event.altKey && playlist && ['ArrowUp', 'ArrowDown'].includes(event.key)) {
@@ -287,6 +287,10 @@ function renderTracks() {
   list.querySelectorAll('.track-enqueue').forEach(button => button.addEventListener('click', event => {
     event.stopPropagation();
     addToQueue(Number(button.dataset.enqueue));
+  }));
+  list.querySelectorAll('.track-favorite').forEach(button => button.addEventListener('click', event => {
+    event.stopPropagation();
+    toggleTrackFavorite(Number(button.dataset.favoriteTrack));
   }));
   list.querySelectorAll('.track-playlist').forEach(button => button.addEventListener('click', event => {
     event.stopPropagation();
@@ -485,6 +489,15 @@ function toggleFavorite() {
   tracks[current].favorite = !tracks[current].favorite;
   saveTrack(tracks[current]).catch(error => console.error('Không lưu được trạng thái yêu thích:', error));
   updateFavoriteButton();
+  renderTracks();
+}
+
+function toggleTrackFavorite(index) {
+  const track = tracks[index];
+  if (!track) return;
+  track.favorite = !track.favorite;
+  saveTrack(track).catch(error => console.error('Không lưu được trạng thái yêu thích:', error));
+  if (index === current) updateFavoriteButton();
   renderTracks();
 }
 
