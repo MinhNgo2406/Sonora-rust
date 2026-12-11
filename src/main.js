@@ -1,6 +1,7 @@
 import './style.css';
 import { parseBlob } from 'music-metadata';
 import { listen } from '@tauri-apps/api/event';
+import { invoke } from '@tauri-apps/api/core';
 
 const audio = document.querySelector('#audio');
 const picker = document.querySelector('#file-picker');
@@ -876,6 +877,9 @@ window.addEventListener('keydown', event => {
 });
 renderTracks();
 restoreLibrary();
+invoke('app_version').then(version => {
+  document.querySelector('#build-version').textContent = `BUILD ${version}`;
+}).catch(error => console.warn('Không đọc được phiên bản từ Rust:', error));
 listen('sonora-menu-action', event => {
   switch (event.payload) {
     case 'import-music': picker.click(); break;
