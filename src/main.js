@@ -9,7 +9,7 @@ const queue = [];
 let current = -1;
 let playbackContext = null;
 let queueResumeTrackId = null;
-let repeat = false;
+let repeatMode = 'off';
 let shuffle = false;
 let activeCollection = 'all';
 let sortMode = 'recent';
@@ -20,7 +20,8 @@ let lastPositionWrite = 0;
 
 try {
   sortMode = localStorage.getItem('sonora-track-sort') || sortMode;
-  repeat = localStorage.getItem('sonora-repeat') === 'true';
+  const savedRepeatMode = localStorage.getItem('sonora-repeat');
+  repeatMode = savedRepeatMode === 'true' ? 'one' : savedRepeatMode === 'all' || savedRepeatMode === 'one' ? savedRepeatMode : 'off';
   shuffle = localStorage.getItem('sonora-shuffle') === 'true';
 } catch {}
 
@@ -151,6 +152,15 @@ function savePlaybackPosition() {
     localStorage.setItem('sonora-last-track', tracks[current].id);
     localStorage.setItem('sonora-last-position', String(Math.floor(audio.currentTime || 0)));
   } catch {}
+}
+
+function updateRepeatButton() {
+  const button = document.querySelector('#repeat');
+  button.innerHTML = `${icon('repeat')}${repeatMode === 'one' ? '<span class="repeat-one-badge">1</span>' : ''}`;
+  button.classList.toggle('is-active', repeatMode !== 'off');
+  button.title = repeatMode === 'one' ? 'Lặp một bài · nhấn để lặp danh sách' : repeatMode === 'all' ? 'Lặp danh sách · nhấn để tắt lặp' : 'Lặp lại · nhấn để bật';
+  button.setAttribute('aria-label', button.title);
+  audio.loop = repeatMode === 'one';
 }
 
 function selectedPlaylist() {
@@ -426,6 +436,7 @@ function nextTrack({ ended = false } = {}) {
       return;
     }
     if (ended && position === contextTracks.length - 1) {
+      if (repeatMode === 'all') { play(contextTracks[0]); return; }
       document.querySelector('#play-toggle').innerHTML = icon('play', 'icon icon-small');
       try { localStorage.setItem('sonora-last-position', '0'); } catch {}
       return;
@@ -439,6 +450,7 @@ function nextTrack({ ended = false } = {}) {
     return;
   }
   if (ended && current >= tracks.length - 1) {
+    if (repeatMode === 'all') { play(0); return; }
     document.querySelector('#play-toggle').innerHTML = icon('play', 'icon icon-small');
     try { localStorage.setItem('sonora-last-position', '0'); } catch {}
     return;
@@ -636,12 +648,10 @@ document.querySelector('#shuffle-toggle').addEventListener('click', event => {
   event.currentTarget.setAttribute('aria-label', shuffle ? 'Tắt phát ngẫu nhiên' : 'Bật phát ngẫu nhiên');
 });
 document.querySelector('#favorite-toggle').addEventListener('click', toggleFavorite);
-document.querySelector('#repeat').addEventListener('click', event => {
-  repeat = !repeat;
-  try { localStorage.setItem('sonora-repeat', String(repeat)); } catch {}
-  event.currentTarget.classList.toggle('is-active', repeat);
-  event.currentTarget.title = repeat ? 'Tắt lặp lại' : 'Lặp lại';
-  audio.loop = repeat;
+document.querySelector('#repeat').addEventListener('click', () => {
+  repeatMode = repeatMode === 'off' ? 'all' : repeatMode === 'all' ? 'one' : 'off';
+  try { localStorage.setItem('sonora-repeat', repeatMode); } catch {}
+  updateRepeatButton();
 });
 const volumeControl = document.querySelector('#volume');
 try {
@@ -651,9 +661,7 @@ try {
 document.querySelector('#shuffle-toggle').classList.toggle('is-active', shuffle);
 document.querySelector('#shuffle-toggle').title = shuffle ? 'Tắt phát ngẫu nhiên' : 'Phát ngẫu nhiên';
 document.querySelector('#shuffle-toggle').setAttribute('aria-label', shuffle ? 'Tắt phát ngẫu nhiên' : 'Bật phát ngẫu nhiên');
-document.querySelector('#repeat').classList.toggle('is-active', repeat);
-document.querySelector('#repeat').title = repeat ? 'Tắt lặp lại' : 'Lặp lại';
-audio.loop = repeat;
+updateRepeatButton();
 volumeControl.addEventListener('input', event => {
   audio.volume = Number(event.target.value) / 100;
   try { localStorage.setItem('sonora-volume', event.target.value); } catch {}
@@ -674,7 +682,7 @@ audio.addEventListener('pause', savePlaybackPosition);
 window.addEventListener('pagehide', savePlaybackPosition);
 audio.addEventListener('loadedmetadata', () => { document.querySelector('#duration').textContent = time(audio.duration); updateSeekProgress(); });
 audio.addEventListener('ended', () => {
-  if (repeat || current < 0) return;
+  if (repeatMode === 'one' || current < 0) return;
   nextTrack({ ended: true });
 });
 document.querySelector('#search').addEventListener('input', event => {
