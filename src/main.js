@@ -75,16 +75,16 @@ function renderTracks() {
     .filter(({ track }) => activeCollection !== 'favorites' || track.favorite);
   document.querySelector('#favorites-count').textContent = tracks.filter(track => track.favorite).length;
   if (!visibleTracks.length && activeCollection === 'favorites') {
-    list.innerHTML = '<div class="empty-state"><div class="empty-note">♡</div><div><b>Chưa có bài yêu thích</b><p>Chạm vào trái tim ở thanh phát để lưu bài hát tại đây.</p></div><button id="empty-library" class="mini-import">Mở thư viện <span>↗</span></button></div>';
+    list.innerHTML = `<div class="empty-state"><div class="empty-note">${icon('heart')}</div><div><b>Chưa có bài yêu thích</b><p>Chạm vào trái tim ở thanh phát để lưu bài hát tại đây.</p></div><button id="empty-library" class="mini-import">Mở thư viện ${icon('external', 'icon icon-small')}</button></div>`;
     document.querySelector('#empty-library').onclick = () => setCollection('all');
     return;
   }
   if (!tracks.length) {
-    list.innerHTML = '<div class="empty-state"><div class="empty-note">♫</div><div><b>Thư viện đang chờ giai điệu đầu tiên</b><p>Chọn một tệp MP3, M4A, WAV hoặc FLAC từ máy để bắt đầu.</p></div><button id="empty-import" class="mini-import">Chọn nhạc <span>＋</span></button></div>';
+    list.innerHTML = `<div class="empty-state"><div class="empty-note">${icon('music')}</div><div><b>Thư viện đang chờ giai điệu đầu tiên</b><p>Chọn một tệp MP3, M4A, WAV hoặc FLAC từ máy để bắt đầu.</p></div><button id="empty-import" class="mini-import">Chọn nhạc ${icon('plus', 'icon icon-small')}</button></div>`;
     document.querySelector('#empty-import').onclick = () => picker.click();
     return;
   }
-  list.innerHTML = visibleTracks.map(({ track, index: i }) => `<div class="track-row" data-index="${i}" role="button" tabindex="0"><span class="track-number">${i === current ? '♫' : String(i + 1).padStart(2, '0')}</span><span class="track-thumb">${['✳', '◉', '☼', '♫'][i % 4]}</span><span class="track-info"><b>${escapeHtml(track.title)}</b><small>${escapeHtml(track.artist)}</small></span><span class="track-album">Trên máy Mac</span><span class="track-duration">${time(track.duration)}</span><button class="track-remove" data-remove="${i}" title="Xóa khỏi thư viện" aria-label="Xóa ${escapeHtml(track.title)}">×</button></div>`).join('');
+  list.innerHTML = visibleTracks.map(({ track, index: i }) => `<div class="track-row" data-index="${i}" role="button" tabindex="0"><span class="track-number">${i === current ? icon('music', 'icon icon-small') : String(i + 1).padStart(2, '0')}</span><span class="track-thumb">${icon('music')}</span><span class="track-info"><b>${escapeHtml(track.title)}</b><small>${escapeHtml(track.artist)}</small></span><span class="track-album">Trên máy Mac</span><span class="track-duration">${time(track.duration)}</span><button class="track-remove" data-remove="${i}" title="Xóa khỏi thư viện" aria-label="Xóa ${escapeHtml(track.title)}">${icon('close', 'icon icon-small')}</button></div>`).join('');
   list.querySelectorAll('.track-row').forEach(row => {
     const playRow = () => play(Number(row.dataset.index));
     row.addEventListener('click', event => { if (!event.target.closest('.track-remove')) playRow(); });
@@ -100,6 +100,10 @@ function escapeHtml(value) {
   return value.replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 }
 
+function icon(name, className = 'icon') {
+  return `<svg class="${className}" aria-hidden="true"><use href="#icon-${name}" /></svg>`;
+}
+
 function play(index) {
   if (!tracks.length) { picker.click(); return; }
   current = (index + tracks.length) % tracks.length;
@@ -108,9 +112,9 @@ function play(index) {
   audio.play().catch(error => console.warn('Không phát được tệp âm thanh:', error));
   document.querySelector('#now-title').textContent = track.title;
   document.querySelector('#now-artist').textContent = track.artist;
-  document.querySelector('#player-art').textContent = ['✳', '◉', '☼', '♫'][current % 4];
+  document.querySelector('#player-art').innerHTML = icon('music');
   updateFavoriteButton();
-  document.querySelector('#play-toggle').textContent = 'Ⅱ';
+  document.querySelector('#play-toggle').innerHTML = icon('pause', 'icon icon-small');
   document.querySelector('#play-toggle').title = 'Tạm dừng';
   renderTracks();
 }
@@ -118,7 +122,7 @@ function play(index) {
 function updateFavoriteButton() {
   const button = document.querySelector('#favorite-toggle');
   const isFavorite = current >= 0 && Boolean(tracks[current]?.favorite);
-  button.textContent = isFavorite ? '♥' : '♡';
+  button.innerHTML = icon('heart');
   button.classList.toggle('is-favorite', isFavorite);
   button.title = isFavorite ? 'Xóa khỏi yêu thích' : 'Thêm vào yêu thích';
   button.setAttribute('aria-label', button.title);
@@ -194,7 +198,7 @@ async function removeTrack(index) {
     document.querySelector('#now-title').textContent = 'Chưa phát nhạc';
     document.querySelector('#now-artist').textContent = 'Thêm tệp nhạc của bạn';
     updateFavoriteButton();
-    document.querySelector('#play-toggle').textContent = '▶';
+    document.querySelector('#play-toggle').innerHTML = icon('play', 'icon icon-small');
     document.querySelector('#elapsed').textContent = '0:00';
     document.querySelector('#duration').textContent = '0:00';
     document.querySelector('#seek').value = 0;
@@ -211,8 +215,8 @@ picker.addEventListener('change', async () => {
 
 document.querySelector('#play-toggle').addEventListener('click', () => {
   if (current < 0) return picker.click();
-  if (audio.paused) { audio.play(); document.querySelector('#play-toggle').textContent = 'Ⅱ'; }
-  else { audio.pause(); document.querySelector('#play-toggle').textContent = '▶'; }
+  if (audio.paused) { audio.play(); document.querySelector('#play-toggle').innerHTML = icon('pause', 'icon icon-small'); }
+  else { audio.pause(); document.querySelector('#play-toggle').innerHTML = icon('play', 'icon icon-small'); }
 });
 document.querySelector('#previous').addEventListener('click', () => current >= 0 && play(current - 1));
 document.querySelector('#next').addEventListener('click', nextTrack);
@@ -232,7 +236,7 @@ audio.addEventListener('loadedmetadata', () => { document.querySelector('#durati
 audio.addEventListener('ended', () => {
   if (repeat || current < 0) return;
   if (shuffle || current < tracks.length - 1) nextTrack();
-  else document.querySelector('#play-toggle').textContent = '▶';
+  else document.querySelector('#play-toggle').innerHTML = icon('play', 'icon icon-small');
 });
 document.querySelector('#search').addEventListener('input', event => {
   const query = event.target.value.trim().toLocaleLowerCase('vi');
