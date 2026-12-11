@@ -153,6 +153,7 @@ function restoreLastSession() {
   if (index < 0) return;
   current = index;
   const track = tracks[index];
+  if (queue.length) queueResumeTrackId = track.id;
   document.querySelector('#now-title').textContent = track.title;
   document.querySelector('#now-artist').textContent = track.artist;
   updatePlayerArtwork();
