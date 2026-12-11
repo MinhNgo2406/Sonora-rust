@@ -1,4 +1,5 @@
 import './style.css';
+import { parseBlob } from 'music-metadata';
 
 const audio = document.querySelector('#audio');
 const picker = document.querySelector('#file-picker');
@@ -39,7 +40,7 @@ function database() {
 
 async function saveTrack(track) {
   const db = await database();
-  const { url, ...record } = track;
+  const { url, artworkUrl, ...record } = track;
   return new Promise((resolve, reject) => {
     const transaction = db.transaction('tracks', 'readwrite');
     transaction.objectStore('tracks').put(record);
@@ -91,7 +92,11 @@ async function restoreLibrary() {
   try {
     const [records, savedPlaylists] = await Promise.all([readAll('tracks'), readAll('playlists')]);
     records.sort((a, b) => a.addedAt - b.addedAt);
-    for (const record of records) tracks.push({ ...record, url: URL.createObjectURL(record.blob) });
+    for (const record of records) tracks.push({
+      ...record,
+      url: URL.createObjectURL(record.blob),
+      artworkUrl: record.artwork ? URL.createObjectURL(record.artwork) : null
+    });
     savedPlaylists.sort((a, b) => a.createdAt - b.createdAt);
     playlists.push(...savedPlaylists);
     renderPlaylistList();
@@ -154,7 +159,7 @@ function renderTracks() {
     document.querySelector('#empty-import').onclick = () => picker.click();
     return;
   }
-  list.innerHTML = visibleTracks.map(({ track, index: i }) => `<div class="track-row" data-index="${i}" role="button" tabindex="0"><span class="track-number">${i === current ? icon('music', 'icon icon-small') : String(i + 1).padStart(2, '0')}</span><span class="track-thumb">${icon('music')}</span><span class="track-info"><b>${escapeHtml(track.title)}</b><small>${escapeHtml(track.artist)}</small></span><span class="track-album">Trên máy Mac</span><span class="track-duration">${time(track.duration)}</span><button class="track-remove" data-remove="${i}" title="${playlist ? 'Xóa khỏi playlist' : 'Xóa khỏi thư viện'}" aria-label="${playlist ? 'Xóa khỏi playlist' : 'Xóa khỏi thư viện'}: ${escapeHtml(track.title)}">${icon('close', 'icon icon-small')}</button></div>`).join('');
+  list.innerHTML = visibleTracks.map(({ track, index: i }) => `<div class="track-row" data-index="${i}" role="button" tabindex="0"><span class="track-number">${i === current ? icon('music', 'icon icon-small') : String(i + 1).padStart(2, '0')}</span><span class="track-thumb">${track.artworkUrl ? `<img src="${track.artworkUrl}" alt="" />` : icon('music')}</span><span class="track-info"><b>${escapeHtml(track.title)}</b><small>${escapeHtml(track.artist)}</small></span><span class="track-album">${escapeHtml(track.album || 'Trên máy Mac')}</span><span class="track-duration">${time(track.duration)}</span><button class="track-remove" data-remove="${i}" title="${playlist ? 'Xóa khỏi playlist' : 'Xóa khỏi thư viện'}" aria-label="${playlist ? 'Xóa khỏi playlist' : 'Xóa khỏi thư viện'}: ${escapeHtml(track.title)}">${icon('close', 'icon icon-small')}</button></div>`).join('');
   list.querySelectorAll('.track-row').forEach(row => {
     const playRow = () => play(Number(row.dataset.index));
     row.addEventListener('click', event => { if (!event.target.closest('.track-remove')) playRow(); });
@@ -183,11 +188,40 @@ function play(index) {
   audio.play().catch(error => console.warn('Không phát được tệp âm thanh:', error));
   document.querySelector('#now-title').textContent = track.title;
   document.querySelector('#now-artist').textContent = track.artist;
-  document.querySelector('#player-art').innerHTML = icon('music');
+  updatePlayerArtwork();
   updateFavoriteButton();
   document.querySelector('#play-toggle').innerHTML = icon('pause', 'icon icon-small');
   document.querySelector('#play-toggle').title = 'Tạm dừng';
   renderTracks();
+}
+
+function updatePlayerArtwork() {
+  const artwork = document.querySelector('#player-art');
+  const track = tracks[current];
+  artwork.innerHTML = track?.artworkUrl
+    ? `<img src="${track.artworkUrl}" alt="Ảnh bìa ${escapeHtml(track.album || track.title)}" />`
+    : icon('music');
+}
+
+async function readTrackMetadata(file, track) {
+  try {
+    const metadata = await parseBlob(file);
+    const common = metadata.common;
+    track.title = common.title?.trim() || track.title;
+    track.artist = common.artist?.trim() || track.artist;
+    track.album = common.album?.trim() || '';
+    const picture = common.picture?.find(item => item.data?.byteLength && item.data.byteLength <= 8 * 1024 * 1024);
+    if (picture) {
+      track.artwork = new Blob([picture.data], { type: picture.format || 'image/jpeg' });
+      track.artworkUrl = URL.createObjectURL(track.artwork);
+    }
+    if (!track.duration && Number.isFinite(metadata.format.duration)) track.duration = metadata.format.duration;
+    await saveTrack(track);
+    if (tracks[current] === track) updatePlayerArtwork();
+    renderTracks();
+  } catch (error) {
+    console.info(`Không đọc được metadata từ ${file.name}:`, error.message);
+  }
 }
 
 function updateFavoriteButton() {
@@ -292,8 +326,11 @@ async function importFiles(files) {
       id,
       title: file.name.replace(/\.[^.]+$/, ''),
       artist: 'Tệp nhạc trên thiết bị',
+      album: '',
       blob: file,
       url: URL.createObjectURL(file),
+      artwork: null,
+      artworkUrl: null,
       duration: 0,
       favorite: false,
       addedAt: Date.now()
@@ -302,6 +339,7 @@ async function importFiles(files) {
     if (firstNewTrack < 0) firstNewTrack = tracks.length - 1;
     try { await saveTrack(track); }
     catch (error) { console.error('Không lưu được tệp vào thư viện:', error); }
+    readTrackMetadata(file, track);
 
     const probe = new Audio();
     probe.src = track.url;
@@ -319,6 +357,7 @@ async function removeTrack(index) {
   const [track] = tracks.splice(index, 1);
   if (!track) return;
   URL.revokeObjectURL(track.url);
+  if (track.artworkUrl) URL.revokeObjectURL(track.artworkUrl);
   deleteSavedTrack(track.id).catch(error => console.error('Không xóa được bài hát khỏi thư viện:', error));
   for (const playlist of playlists) {
     const originalCount = playlist.trackIds.length;
@@ -331,6 +370,7 @@ async function removeTrack(index) {
     current = -1;
     document.querySelector('#now-title').textContent = 'Chưa phát nhạc';
     document.querySelector('#now-artist').textContent = 'Thêm tệp nhạc của bạn';
+    updatePlayerArtwork();
     updateFavoriteButton();
     document.querySelector('#play-toggle').innerHTML = icon('play', 'icon icon-small');
     document.querySelector('#elapsed').textContent = '0:00';
