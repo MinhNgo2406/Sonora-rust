@@ -1,5 +1,6 @@
 import './style.css';
 import { parseBlob } from 'music-metadata';
+import { listen } from '@tauri-apps/api/event';
 
 const audio = document.querySelector('#audio');
 const picker = document.querySelector('#file-picker');
@@ -491,6 +492,12 @@ function renderPlaylistMenu(open = false, trackIndex = current) {
   menu.hidden = !open;
 }
 
+function openPlaylistDialog() {
+  document.querySelector('#playlist-name').value = '';
+  document.querySelector('#playlist-dialog').showModal();
+  document.querySelector('#playlist-name').focus();
+}
+
 function toggleFavorite() {
   if (current < 0) return;
   tracks[current].favorite = !tracks[current].favorite;
@@ -692,16 +699,10 @@ async function removeTrack(index) {
 }
 
 document.querySelectorAll('#import-button,#open-files').forEach(button => button.addEventListener('click', () => picker.click()));
-document.querySelector('#create-playlist').addEventListener('click', () => {
-  document.querySelector('#playlist-name').value = '';
-  document.querySelector('#playlist-dialog').showModal();
-  document.querySelector('#playlist-name').focus();
-});
+document.querySelector('#create-playlist').addEventListener('click', openPlaylistDialog);
 document.querySelector('#menu-create-playlist').addEventListener('click', () => {
   document.querySelector('#playlist-menu').hidden = true;
-  document.querySelector('#playlist-name').value = '';
-  document.querySelector('#playlist-dialog').showModal();
-  document.querySelector('#playlist-name').focus();
+  openPlaylistDialog();
 });
 document.querySelector('#cancel-playlist').addEventListener('click', () => document.querySelector('#playlist-dialog').close());
 document.querySelector('#playlist-form').addEventListener('submit', async event => {
@@ -845,24 +846,6 @@ document.querySelector('#search').addEventListener('keydown', event => { if (eve
 window.addEventListener('keydown', event => {
   const target = event.target;
   const interactiveTarget = target instanceof HTMLElement && (target.isContentEditable || target.closest('button,a,[role="button"],input,textarea,select,[contenteditable="true"]'));
-  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
-    event.preventDefault();
-    document.querySelector('#search').focus();
-    return;
-  }
-  if (event.metaKey && event.shiftKey && event.key.toLowerCase() === 'n') {
-    event.preventDefault();
-    document.querySelector('#playlist-menu').hidden = true;
-    document.querySelector('#playlist-name').value = '';
-    document.querySelector('#playlist-dialog').showModal();
-    document.querySelector('#playlist-name').focus();
-    return;
-  }
-  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'o') {
-    event.preventDefault();
-    picker.click();
-    return;
-  }
   if (interactiveTarget || document.querySelector('#playlist-dialog').open || event.metaKey || event.ctrlKey || event.altKey) return;
   if (event.code === 'Space') {
     event.preventDefault();
@@ -875,3 +858,16 @@ window.addEventListener('keydown', event => {
 });
 renderTracks();
 restoreLibrary();
+listen('sonora-menu-action', event => {
+  switch (event.payload) {
+    case 'import-music': picker.click(); break;
+    case 'new-playlist': openPlaylistDialog(); break;
+    case 'focus-search': document.querySelector('#search').focus(); break;
+    case 'previous-track': previousTrack(); break;
+    case 'toggle-playback': document.querySelector('#play-toggle').click(); break;
+    case 'next-track': nextTrack(); break;
+    case 'toggle-shuffle': document.querySelector('#shuffle-toggle').click(); break;
+    case 'cycle-repeat': document.querySelector('#repeat').click(); break;
+    case 'toggle-mute': document.querySelector('#mute-toggle').click(); break;
+  }
+}).catch(error => console.warn('Không đăng ký được lệnh menu Sonora:', error));

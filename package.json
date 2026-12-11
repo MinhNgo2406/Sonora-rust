@@ -16,6 +16,7 @@
     "vite": "^6.0.0"
   },
   "dependencies": {
+    "@tauri-apps/api": "^2.13.0",
     "music-metadata": "^13.2.2"
   }
 }
