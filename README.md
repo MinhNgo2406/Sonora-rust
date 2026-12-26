@@ -4,6 +4,8 @@ A local music player for macOS. Find Vietnamese song titles with or without acce
 
 **Rust · Tauri · JavaScript · IndexedDB**
 
+<img src="docs/preview.png" width="100%" alt="Sonora web interface before importing music">
+
 ## From file to playback
 
 The [JavaScript player](src/main.js) keeps imported audio in IndexedDB and restores the queue and playback position on launch. The [Rust layer](src-tauri/src/) provides the native macOS menu. Playback waits for you to press Play.
