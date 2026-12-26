@@ -1,8 +1,20 @@
 # Sonora
 
+A local music player for macOS. Find Vietnamese song titles with or without accents, build playlists, and pick up where you left off.
+
+**Rust · Tauri · JavaScript · IndexedDB**
+
+## From file to playback
+
+The [JavaScript player](src/main.js) keeps imported audio in IndexedDB and restores the queue and playback position on launch. The [Rust layer](src-tauri/src/) provides the native macOS menu. Playback waits for you to press Play.
+
+On macOS, install Rust, Xcode Command Line Tools, and Node.js with npm. Run `npm ci` followed by `npm run dev`, then press **⌘O** to choose a local audio file.
+
+## Hướng dẫn tiếng Việt
+
 Sonora là ứng dụng nghe nhạc macOS đầu tiên của Minh, viết phần vỏ ứng dụng bằng Rust/Tauri. Giao diện dùng HTML/CSS/JavaScript, còn Rust quản lý ứng dụng desktop và các chức năng hệ thống.
 
-## Mốc 1: trình phát nhạc cá nhân
+### Mốc 1: trình phát nhạc cá nhân
 
 - Giao diện desktop tối, thư viện và trình phát cố định ở cuối cửa sổ; có thanh menu native macOS tạo bằng Rust/Tauri.
 - Thêm tệp nhạc từ máy; phát, tạm dừng, tua, âm lượng, lặp lại và chuyển bài. Sonora báo kết quả nhập, số tệp trùng, tệp không hỗ trợ và lỗi phát nhạc.
@@ -21,7 +33,7 @@ Sonora là ứng dụng nghe nhạc macOS đầu tiên của Minh, viết phần
 
 Định dạng phát được phụ thuộc codec mà WebView của macOS hỗ trợ. Tệp được lưu trong IndexedDB cục bộ của ứng dụng, không gửi lên máy chủ. Bản chạy trong chế độ phát triển và bản đóng gói có vùng lưu WebView riêng.
 
-## Chạy trên macOS
+### Chạy trên macOS
 
 Cần Rust (rustup), Xcode Command Line Tools và Node.js/npm.
 
@@ -38,11 +50,11 @@ npm run build:mac-app
 
 Ứng dụng được tạo tại `src-tauri/target/release/bundle/macos/Sonora.app`. `npm run build` đóng gói cả DMG; nếu chỉ cần chạy app trên Mac thì dùng lệnh ở trên.
 
-## Tích hợp dịch vụ nhạc
+### Tích hợp dịch vụ nhạc
 
 Mốc hiện tại **chưa đăng nhập Spotify/YouTube Music**. Spotify cần ứng dụng OAuth do chủ dự án đăng ký và quyền/thiết lập phù hợp cho phát nhạc; Premium không tự cấp quyền tải mọi bài thành tệp. YouTube Music không cung cấp API công khai cho ứng dụng bên thứ ba để phát toàn bộ catalog và tải tùy ý. Vì vậy Sonora không bỏ quảng cáo, trích xuất luồng hay tải nội dung được bảo vệ. Tích hợp sau này chỉ dùng API/SDK và quyền truy cập chính thức, giữ yêu cầu gói Premium của nhà cung cấp.
 
-## Mã nguồn
+### Mã nguồn
 
 - `src-tauri/`: ứng dụng và lệnh nền Rust.
 - `src/`: giao diện, logic phát nhạc.
